@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bomber Arena – originální mřížková aréna</title>
+  <style>
+    :root {
+      --bg: #10131f;
+      --panel: rgba(20, 24, 39, 0.88);
+      --panel-strong: #191f32;
+      --text: #f5f7ff;
+      --muted: #a9b3d2;
+      --accent: #ffd166;
+      --accent-2: #06d6a0;
+      --danger: #ef476f;
+      --blue: #118ab2;
+      --tile: 44px;
+      --gap: 2px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 15% 20%, rgba(239, 71, 111, 0.16), transparent 28rem),
+        radial-gradient(circle at 80% 10%, rgba(6, 214, 160, 0.12), transparent 24rem),
+        radial-gradient(circle at 50% 90%, rgba(17, 138, 178, 0.18), transparent 30rem),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      overflow-x: hidden;
+    }
+
+    button,
+    input,
+    select { font: inherit; }
+
+    .shell {
+      width: min(1180px, 100%);
+      display: grid;
+      grid-template-columns: minmax(320px, 1fr) 320px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .card {
+      border: 1px solid rgba(255,255,255,0.12);
+      background: var(--panel);
+      box-shadow: 0 20px 80px rgba(0, 0, 0, 0.35);
+      border-radius: 22px;
+      backdrop-filter: blur(18px);
+    }
+
+    .game-card { padding: 18px; }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .title { margin: 0; font-size: clamp(28px, 4vw, 48px); letter-spacing: -0.04em; }
+    .subtitle { margin: 6px 0 0; color: var(--muted); max-width: 66ch; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      padding: 9px 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.08);
+      color: var(--muted);
+      border: 1px solid rgba(255,255,255,0.12);
+      font-size: 14px;
+    }
+
+    .arena-wrap {
+      display: grid;
+      place-items: center;
+      padding: 14px;
+      border-radius: 18px;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.015)),
+        #090c15;
+      border: 1px solid rgba(255,255,255,0.1);
+      overflow: auto;
+    }
+
+    #arena {
+      display: grid;
+      grid-template-columns: repeat(15, var(--tile));
+      grid-template-rows: repeat(13, var(--tile));
+      gap: var(--gap);
+      touch-action: none;
+      user-select: none;
+      position: relative;
+    }
+
+    .tile {
+      width: var(--tile);
+      height: var(--tile);
+      position: relative;
+      border-radius: 8px;
+      background: #222945;
+      overflow: hidden;
+      box-shadow: inset 0 -4px 0 rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.08);
+    }
+
+    .tile.floor::after {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border: 1px dashed rgba(255,255,255,0.055);
+      border-radius: 6px;
+    }
+
+    .tile.solid {
+      background: linear-gradient(135deg, #59617e, #303750);
+      border-radius: 9px;
+      box-shadow: inset 0 4px 0 rgba(255,255,255,0.16), inset 0 -6px 0 rgba(0,0,0,0.25);
+    }
+
+    .tile.breakable {
+      background:
+        linear-gradient(90deg, transparent 48%, rgba(0,0,0,0.2) 49% 51%, transparent 52%),
+        linear-gradient(0deg, transparent 48%, rgba(0,0,0,0.18) 49% 51%, transparent 52%),
+        linear-gradient(135deg, #a86b38, #754426);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .entity {
+      position: absolute;
+      inset: 4px;
+      display: grid;
+      place-items: center;
+      z-index: 3;
+      font-weight: 900;
+      filter: drop-shadow(0 5px 5px rgba(0,0,0,0.35));
+    }
+
+    .player {
+      border-radius: 14px 14px 12px 12px;
+      border: 3px solid rgba(255,255,255,0.78);
+      color: white;
+      text-shadow: 0 2px 0 rgba(0,0,0,0.4);
+    }
+    .p1 { background: linear-gradient(135deg, #06d6a0, #118ab2); }
+    .p2 { background: linear-gradient(135deg, #ef476f, #b5179e); }
+    .ai { background: linear-gradient(135deg, #ffd166, #f77f00); }
+    .dead { opacity: 0.22; filter: grayscale(1); }
+
+    .bomb {
+      inset: 8px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 28%, #586172, #161924 62%, #05070c 100%);
+      border: 2px solid rgba(255,255,255,0.2);
+      animation: pulseBomb 0.55s infinite alternate;
+    }
+    .bomb::before {
+      content: "";
+      position: absolute;
+      top: -6px;
+      right: 5px;
+      width: 12px;
+      height: 9px;
+      border-radius: 6px 6px 0 0;
+      background: #f9c74f;
+      box-shadow: 0 -2px 12px #ffd166;
+    }
+
+    .flame {
+      inset: 1px;
+      border-radius: 10px;
+      background: radial-gradient(circle, #fff6b0 0 20%, #ffd166 21% 43%, #ef476f 44% 72%, rgba(239,71,111,0.2) 73%);
+      animation: flame 0.22s infinite alternate;
+      z-index: 2;
+    }
+
+    .power {
+      inset: 7px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #fff, #ffd166);
+      color: #131722;
+      border: 2px solid rgba(255,255,255,0.75);
+      font-size: 20px;
+    }
+
+    @keyframes pulseBomb { to { transform: scale(1.13); } }
+    @keyframes flame { to { transform: scale(1.08) rotate(2deg); filter: brightness(1.2); } }
+
+    .side { padding: 18px; position: sticky; top: 20px; }
+    .controls { display: grid; gap: 12px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+    .stat {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px;
+      padding: 11px;
+    }
+    .stat strong { display: block; font-size: 23px; }
+    .stat span { color: var(--muted); font-size: 13px; }
+
+    .btn {
+      cursor: pointer;
+      border: 0;
+      border-radius: 13px;
+      color: #141827;
+      background: var(--accent);
+      padding: 11px 14px;
+      font-weight: 800;
+      box-shadow: 0 10px 24px rgba(255, 209, 102, 0.18);
+    }
+    .btn.secondary { background: #2a314d; color: var(--text); box-shadow: none; border: 1px solid rgba(255,255,255,0.12); }
+    .btn.green { background: var(--accent-2); box-shadow: 0 10px 24px rgba(6,214,160,0.16); }
+    .btn.danger { background: var(--danger); color: white; box-shadow: 0 10px 24px rgba(239,71,111,0.16); }
+    .btn:active { transform: translateY(1px); }
+
+    select {
+      border: 1px solid rgba(255,255,255,0.14);
+      background: #11172a;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .help { color: var(--muted); font-size: 14px; line-height: 1.55; }
+    .kbd {
+      display: inline-grid;
+      place-items: center;
+      min-width: 25px;
+      height: 25px;
+      padding: 0 7px;
+      border-radius: 7px;
+      background: #0b0f1d;
+      border: 1px solid rgba(255,255,255,0.14);
+      color: var(--text);
+      font-weight: 800;
+      box-shadow: inset 0 -2px 0 rgba(255,255,255,0.08);
+    }
+
+    .message {
+      min-height: 52px;
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .mobile-pad { display: none; margin-top: 14px; grid-template-columns: repeat(3, 58px); gap: 8px; justify-content: center; }
+    .mobile-pad .btn { width: 58px; height: 52px; padding: 0; }
+    .mobile-pad .wide { grid-column: span 3; width: auto; }
+
+    @media (max-width: 980px) {
+      :root { --tile: min(6vw, 42px); }
+      .shell { grid-template-columns: 1fr; }
+      .side { position: static; }
+      .header { flex-direction: column; align-items: flex-start; }
+      .mobile-pad { display: grid; }
+    }
+
+    @media (max-width: 620px) {
+      body { padding: 10px; }
+      :root { --tile: min(5.85vw, 34px); --gap: 1px; }
+      .game-card, .side { padding: 12px; border-radius: 16px; }
+      .arena-wrap { padding: 8px; }
+      .entity { inset: 3px; font-size: 11px; }
+      .subtitle { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <section class="card game-card" aria-label="Herní aréna">
+      <div class="header">
+        <div>
+          <h1 class="title">Bomber Arena</h1>
+          <p class="subtitle">Originální lokální arénová hra inspirovaná klasickými mřížkovými bombovačkami. Znič bedny, sbírej vylepšení a přežij proti botům nebo druhému hráči.</p>
+        </div>
+        <div class="badge" id="modeBadge">⚙️ Připraveno</div>
+      </div>
+      <div class="arena-wrap">
+        <div id="arena" role="application" aria-label="Mřížková bomber aréna"></div>
+      </div>
+      <div class="mobile-pad" aria-label="Dotykové ovládání hráče 1">
+        <span></span><button class="btn secondary" data-touch="up">▲</button><span></span>
+        <button class="btn secondary" data-touch="left">◀</button><button class="btn danger" data-touch="bomb">💣</button><button class="btn secondary" data-touch="right">▶</button>
+        <span></span><button class="btn secondary" data-touch="down">▼</button><span></span>
+      </div>
+    </section>
+
+    <aside class="card side">
+      <div class="controls">
+        <div class="row">
+          <button class="btn green" id="startBtn">Nová hra</button>
+          <button class="btn secondary" id="pauseBtn">Pauza</button>
+        </div>
+        <label class="row">Režim
+          <select id="modeSelect">
+            <option value="solo">1 hráč vs. 3 boti</option>
+            <option value="duo">2 hráči + 2 boti</option>
+            <option value="bots">Ukázka: 4 boti</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat"><strong id="timeStat">0:00</strong><span>čas kola</span></div>
+        <div class="stat"><strong id="aliveStat">0</strong><span>živí hráči</span></div>
+        <div class="stat"><strong id="p1Stat">3/2</strong><span>hráč 1: bomby / síla</span></div>
+        <div class="stat"><strong id="p2Stat">3/2</strong><span>hráč 2: bomby / síla</span></div>
+      </div>
+
+      <div class="message" id="message">Klikni na „Nová hra“. Nejde o kopii původních assetů ani kódu – vše je nově vytvořené pro prohlížeč.</div>
+
+      <h2>Ovládání</h2>
+      <p class="help"><strong>Hráč 1:</strong> <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> pohyb, <span class="kbd">Space</span> bomba.</p>
+      <p class="help"><strong>Hráč 2:</strong> <span class="kbd">↑</span><span class="kbd">←</span><span class="kbd">↓</span><span class="kbd">→</span> pohyb, <span class="kbd">Enter</span> bomba.</p>
+      <p class="help"><strong>Power-upy:</strong> 🔥 delší výbuch, 💣 další bomba, 👟 rychlejší pohyb, 🛡️ krátký štít.</p>
+    </aside>
+  </div>
+
+  <script>
+    const W = 15;
+    const H = 13;
+    const TICK = 1000 / 60;
+    const BOMB_TIME = 2100;
+    const FLAME_TIME = 520;
+    const POWERUPS = ["fire", "bomb", "speed", "shield"];
+    const SPAWNS = [
+      { x: 1, y: 1 }, { x: W - 2, y: H - 2 }, { x: W - 2, y: 1 }, { x: 1, y: H - 2 }
+    ];
+
+    const el = {
+      arena: document.getElementById("arena"),
+      start: document.getElementById("startBtn"),
+      pause: document.getElementById("pauseBtn"),
+      mode: document.getElementById("modeSelect"),
+      badge: document.getElementById("modeBadge"),
+      time: document.getElementById("timeStat"),
+      alive: document.getElementById("aliveStat"),
+      p1: document.getElementById("p1Stat"),
+      p2: document.getElementById("p2Stat"),
+      message: document.getElementById("message")
+    };
+
+    let state;
+    let last = performance.now();
+    const keys = new Set();
+
+    function makeState() {
+      const mode = el.mode.value;
+      const tiles = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => {
+        if (x === 0 || y === 0 || x === W - 1 || y === H - 1 || (x % 2 === 0 && y % 2 === 0)) return "solid";
+        return "floor";
+      }));
+
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          if (tiles[y][x] !== "floor" || isSpawnSafe(x, y)) continue;
+          if (Math.random() < 0.72) tiles[y][x] = "breakable";
+        }
+      }
+
+      const players = [
+        createPlayer(1, SPAWNS[0], mode !== "bots" ? "human1" : "bot"),
+        createPlayer(2, SPAWNS[1], mode === "duo" ? "human2" : "bot"),
+        createPlayer(3, SPAWNS[2], "bot"),
+        createPlayer(4, SPAWNS[3], "bot")
+      ];
+
+      return {
+        mode,
+        tiles,
+        players,
+        bombs: [],
+        flames: [],
+        powerups: [],
+        running: true,
+        paused: false,
+        startedAt: performance.now(),
+        elapsed: 0,
+        winner: null,
+        nextBotThink: 0
+      };
+    }
+
+    function createPlayer(id, spawn, type) {
+      return {
+        id,
+        type,
+        x: spawn.x,
+        y: spawn.y,
+        alive: true,
+        bombsMax: 3,
+        bombsUsed: 0,
+        power: 2,
+        speed: 1,
+        shieldUntil: performance.now() + 2200,
+        lastMove: 0,
+        botDir: randomDir(),
+        botBombAt: 0
+      };
+    }
+
+    function isSpawnSafe(x, y) {
+      return SPAWNS.some(s => Math.abs(s.x - x) + Math.abs(s.y - y) <= 2);
+    }
+
+    function renderBoard() {
+      el.arena.innerHTML = "";
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const tile = document.createElement("div");
+          tile.className = `tile ${state.tiles[y][x]}`;
+          tile.dataset.x = x;
+          tile.dataset.y = y;
+
+          for (const power of state.powerups.filter(p => p.x === x && p.y === y)) tile.appendChild(entity("power", iconFor(power.type)));
+          for (const flame of state.flames.filter(f => f.x === x && f.y === y)) tile.appendChild(entity("flame", ""));
+          for (const bomb of state.bombs.filter(b => b.x === x && b.y === y)) tile.appendChild(entity("bomb", ""));
+          for (const player of state.players.filter(p => p.x === x && p.y === y)) {
+            const node = entity(`player ${playerClass(player)} ${player.alive ? "" : "dead"}`, player.type.startsWith("human") ? `P${player.id}` : "BOT");
+            if (performance.now() < player.shieldUntil) node.style.boxShadow = "0 0 0 4px rgba(255,209,102,0.9), 0 0 22px #ffd166";
+            tile.appendChild(node);
+          }
+
+          el.arena.appendChild(tile);
+        }
+      }
+      updateStats();
+    }
+
+    function entity(className, content) {
+      const div = document.createElement("div");
+      div.className = `entity ${className}`;
+      div.textContent = content;
+      return div;
+    }
+
+    function playerClass(player) {
+      if (player.type === "human1") return "p1";
+      if (player.type === "human2") return "p2";
+      return "ai";
+    }
+
+    function iconFor(type) {
+      return { fire: "🔥", bomb: "💣", speed: "👟", shield: "🛡️" }[type] || "?";
+    }
+
+    function update(dt, now) {
+      if (!state || !state.running || state.paused) return;
+      state.elapsed = now - state.startedAt;
+
+      handleHumans(now);
+      handleBots(now);
+      tickBombs(now);
+      tickFlames(now);
+      checkPowerups(now);
+      checkWin();
+      renderBoard();
+    }
+
+    function handleHumans(now) {
+      const p1 = state.players.find(p => p.type === "human1");
+      if (p1) {
+        if (keys.has("KeyW")) move(p1, 0, -1, now);
+        else if (keys.has("KeyS")) move(p1, 0, 1, now);
+        else if (keys.has("KeyA")) move(p1, -1, 0, now);
+        else if (keys.has("KeyD")) move(p1, 1, 0, now);
+        if (keys.has("Space")) placeBomb(p1, now);
+      }
+
+      const p2 = state.players.find(p => p.type === "human2");
+      if (p2) {
+        if (keys.has("ArrowUp")) move(p2, 0, -1, now);
+        else if (keys.has("ArrowDown")) move(p2, 0, 1, now);
+        else if (keys.has("ArrowLeft")) move(p2, -1, 0, now);
+        else if (keys.has("ArrowRight")) move(p2, 1, 0, now);
+        if (keys.has("Enter")) placeBomb(p2, now);
+      }
+    }
+
+    function handleBots(now) {
+      for (const bot of state.players.filter(p => p.alive && p.type === "bot")) {
+        if (now - bot.lastMove > 265 / bot.speed) {
+          const danger = isDanger(bot.x, bot.y);
+          if (danger || Math.random() < 0.18) bot.botDir = chooseBotDir(bot, danger);
+          move(bot, bot.botDir.dx, bot.botDir.dy, now, true);
+        }
+        if (now > bot.botBombAt && shouldBotBomb(bot)) {
+          placeBomb(bot, now);
+          bot.botBombAt = now + 1200 + Math.random() * 1600;
+          bot.botDir = chooseBotDir(bot, true);
+        }
+      }
+    }
+
+    function chooseBotDir(bot, avoidDanger) {
+      const dirs = shuffle([{ dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: -1 }]);
+      return dirs.find(d => canMoveTo(bot.x + d.dx, bot.y + d.dy) && (!avoidDanger || !isDanger(bot.x + d.dx, bot.y + d.dy))) || randomDir();
+    }
+
+    function shouldBotBomb(bot) {
+      const enemyNear = state.players.some(p => p.alive && p.id !== bot.id && Math.abs(p.x - bot.x) + Math.abs(p.y - bot.y) <= bot.power);
+      const crateNear = dirs().some(d => state.tiles[bot.y + d.dy]?.[bot.x + d.dx] === "breakable");
+      return enemyNear || (crateNear && Math.random() < 0.35);
+    }
+
+    function move(player, dx, dy, now, bot = false) {
+      if (!player.alive) return;
+      if (now - player.lastMove < 150 / player.speed) return;
+      const nx = player.x + dx;
+      const ny = player.y + dy;
+      if (!canMoveTo(nx, ny)) {
+        if (bot) player.botDir = randomDir();
+        return;
+      }
+      player.x = nx;
+      player.y = ny;
+      player.lastMove = now;
+    }
+
+    function canMoveTo(x, y) {
+      return state.tiles[y]?.[x] === "floor" && !state.bombs.some(b => b.x === x && b.y === y);
+    }
+
+    function placeBomb(player, now) {
+      if (!player.alive || player.bombsUsed >= player.bombsMax) return;
+      if (state.bombs.some(b => b.x === player.x && b.y === player.y)) return;
+      state.bombs.push({ x: player.x, y: player.y, owner: player.id, power: player.power, explodeAt: now + BOMB_TIME });
+      player.bombsUsed++;
+    }
+
+    function tickBombs(now) {
+      const exploding = state.bombs.filter(b => b.explodeAt <= now);
+      for (const bomb of exploding) explode(bomb, now);
+    }
+
+    function explode(bomb, now) {
+      state.bombs = state.bombs.filter(b => b !== bomb);
+      const owner = state.players.find(p => p.id === bomb.owner);
+      if (owner) owner.bombsUsed = Math.max(0, owner.bombsUsed - 1);
+
+      const cells = [{ x: bomb.x, y: bomb.y }];
+      for (const d of dirs()) {
+        for (let i = 1; i <= bomb.power; i++) {
+          const x = bomb.x + d.dx * i;
+          const y = bomb.y + d.dy * i;
+          const tile = state.tiles[y]?.[x];
+          if (!tile || tile === "solid") break;
+          cells.push({ x, y });
+          if (tile === "breakable") {
+            state.tiles[y][x] = "floor";
+            maybeSpawnPowerup(x, y);
+            break;
+          }
+        }
+      }
+
+      for (const cell of cells) {
+        state.flames.push({ ...cell, until: now + FLAME_TIME });
+        const chain = state.bombs.find(b => b.x === cell.x && b.y === cell.y);
+        if (chain) chain.explodeAt = now;
+      }
+      damagePlayers(now);
+    }
+
+    function tickFlames(now) {
+      state.flames = state.flames.filter(f => f.until > now);
+      damagePlayers(now);
+    }
+
+    function damagePlayers(now) {
+      for (const p of state.players) {
+        if (!p.alive || now < p.shieldUntil) continue;
+        if (state.flames.some(f => f.x === p.x && f.y === p.y)) p.alive = false;
+      }
+    }
+
+    function maybeSpawnPowerup(x, y) {
+      if (Math.random() < 0.36) state.powerups.push({ x, y, type: POWERUPS[Math.floor(Math.random() * POWERUPS.length)] });
+    }
+
+    function checkPowerups(now) {
+      for (const p of state.players.filter(p => p.alive)) {
+        const power = state.powerups.find(item => item.x === p.x && item.y === p.y);
+        if (!power) continue;
+        state.powerups = state.powerups.filter(item => item !== power);
+        if (power.type === "fire") p.power = Math.min(8, p.power + 1);
+        if (power.type === "bomb") p.bombsMax = Math.min(8, p.bombsMax + 1);
+        if (power.type === "speed") p.speed = Math.min(2.15, p.speed + 0.18);
+        if (power.type === "shield") p.shieldUntil = now + 3600;
+        if (p.type.startsWith("human")) setMessage(`Hráč ${p.id} sebral ${iconFor(power.type)}.`);
+      }
+    }
+
+    function isDanger(x, y) {
+      if (state.flames.some(f => f.x === x && f.y === y)) return true;
+      return state.bombs.some(b => {
+        if (b.x === x && clearLine(b.x, b.y, x, y, b.power)) return true;
+        if (b.y === y && clearLine(b.x, b.y, x, y, b.power)) return true;
+        return false;
+      });
+    }
+
+    function clearLine(bx, by, x, y, power) {
+      const dist = Math.abs(bx - x) + Math.abs(by - y);
+      if (dist > power) return false;
+      const dx = Math.sign(x - bx);
+      const dy = Math.sign(y - by);
+      for (let i = 1; i <= dist; i++) {
+        const tile = state.tiles[by + dy * i]?.[bx + dx * i];
+        if (tile === "solid" || tile === "breakable") return false;
+      }
+      return true;
+    }
+
+    function checkWin() {
+      const alive = state.players.filter(p => p.alive);
+      if (alive.length <= 1 && state.running) {
+        state.running = false;
+        state.winner = alive[0] || null;
+        setMessage(state.winner ? `Vyhrává ${state.winner.type.startsWith("human") ? "hráč " + state.winner.id : "bot " + state.winner.id}!` : "Remíza – nikdo nepřežil.");
+        el.badge.textContent = state.winner ? `🏆 Vítěz: ${state.winner.id}` : "🤝 Remíza";
+      }
+    }
+
+    function updateStats() {
+      const seconds = Math.floor((state?.elapsed || 0) / 1000);
+      el.time.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+      el.alive.textContent = String(state?.players.filter(p => p.alive).length || 0);
+      const p1 = state?.players[0];
+      const p2 = state?.players[1];
+      el.p1.textContent = p1 ? `${p1.bombsMax - p1.bombsUsed}/${p1.power}` : "0/0";
+      el.p2.textContent = p2 ? `${p2.bombsMax - p2.bombsUsed}/${p2.power}` : "0/0";
+    }
+
+    function setMessage(text) { el.message.textContent = text; }
+    function dirs() { return [{ dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: -1 }]; }
+    function randomDir() { return dirs()[Math.floor(Math.random() * 4)]; }
+    function shuffle(arr) { return arr.sort(() => Math.random() - 0.5); }
+
+    function startGame() {
+      state = makeState();
+      el.badge.textContent = state.mode === "duo" ? "👥 Dva hráči" : state.mode === "bots" ? "🤖 Boti hrají" : "🧍 Solo režim";
+      setMessage("Hra běží. Pokládej bomby, uteč z dosahu výbuchu a sbírej vylepšení.");
+      renderBoard();
+    }
+
+    function togglePause() {
+      if (!state) return;
+      state.paused = !state.paused;
+      el.pause.textContent = state.paused ? "Pokračovat" : "Pauza";
+      el.badge.textContent = state.paused ? "⏸️ Pauza" : "▶️ Hra běží";
+    }
+
+    window.addEventListener("keydown", event => {
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter"].includes(event.code)) event.preventDefault();
+      keys.add(event.code);
+    });
+    window.addEventListener("keyup", event => keys.delete(event.code));
+
+    document.querySelectorAll("[data-touch]").forEach(button => {
+      const map = { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", bomb: "Space" };
+      const code = map[button.dataset.touch];
+      button.addEventListener("pointerdown", event => { event.preventDefault(); keys.add(code); });
+      button.addEventListener("pointerup", () => keys.delete(code));
+      button.addEventListener("pointerleave", () => keys.delete(code));
+      button.addEventListener("pointercancel", () => keys.delete(code));
+    });
+
+    el.start.addEventListener("click", startGame);
+    el.pause.addEventListener("click", togglePause);
+    el.mode.addEventListener("change", startGame);
+
+    function loop(now) {
+      update(now - last, now);
+      last = now;
+      requestAnimationFrame(loop);
+    }
+
+    startGame();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
