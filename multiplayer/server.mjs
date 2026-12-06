@@ -4,10 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import express from 'express';
 import { Server } from 'socket.io';
+import { games } from './games.mjs';
 
-const FIELD = { width: 720, height: 420 };
 const STEP_MS = 1000 / 30;
-const SPEED = 160;
 const ROOM_CAPACITY = 16;
 const REJOIN_MS = 30_000;
 const HERE = fileURLToPath(new URL('./webzdarma/', import.meta.url));
@@ -85,7 +84,9 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
       nextRoomRequest = now + 350;
       if (!request || typeof request !== 'object') return ack({ ok: false, error: 'invalid' });
       if (socket.data.player) return ack({ ok: false, error: 'already_joined' });
-      const { action, resumeToken } = request;
+      const { action, resumeToken, game = 'arena' } = request;
+      const rules = games.get(game);
+      if (!rules) return ack({ ok: false, error: 'invalid_game' });
       const code = typeof request.code === 'string' ? request.code.trim().toUpperCase() : '';
       let room;
       let player;
@@ -94,11 +95,11 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
         let newCode;
         do newCode = randomBytes(4).toString('hex').toUpperCase();
         while (rooms.has(newCode));
-        room = { code: newCode, players: new Map(), dirty: true };
+        room = { code: newCode, game, rules, players: new Map(), dirty: true };
         rooms.set(newCode, room);
       } else if (action === 'join' || action === 'resume') {
         room = /^[A-F0-9]{8}$/.test(code) && rooms.get(code);
-        if (!room) return ack({ ok: false, error: 'room_missing' });
+        if (!room || room.game !== game) return ack({ ok: false, error: 'room_missing' });
         if (action === 'resume') {
           player = typeof resumeToken === 'string' && [...room.players.values()].find(
             entry => entry.token === resumeToken && !entry.socket && entry.expires > now
@@ -116,7 +117,7 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
         const slot = room.players.size;
         player = {
           id: randomUUID(), token: randomBytes(24).toString('base64url'),
-          x: 80 + (slot % 4) * 170, y: 65 + Math.floor(slot / 4) * 95,
+          state: room.rules.spawn(slot),
           dx: 0, dy: 0, inputAt: now, ready: false,
         };
         room.players.set(player.id, player);
@@ -127,7 +128,9 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
       socket.data.player = player;
       socket.join(room.code);
       room.dirty = true;
-      ack({ ok: true, code: room.code, id: player.id, resumeToken: player.token, field: FIELD });
+      ack({
+        ok: true, game, code: room.code, id: player.id, resumeToken: player.token, field: room.rules.field,
+      });
     });
 
     socket.on('room:leave', ack => {
@@ -172,7 +175,6 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
     });
   });
 
-  const clamp = (value, max) => Math.min(max - 14, Math.max(14, value));
   const timer = setInterval(() => {
     const now = performance.now();
     const dt = Math.min(now - previous, STEP_MS * 2) / 1000;
@@ -190,11 +192,9 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
           player.dx = 0;
           player.dy = 0;
         }
-        const { x, y } = player;
-        player.x = clamp(x + player.dx * SPEED * dt, FIELD.width);
-        player.y = clamp(y + player.dy * SPEED * dt, FIELD.height);
-        moving ||= player.x !== x || player.y !== y;
-        players.push({ id, x: Math.round(player.x), y: Math.round(player.y), ready: player.ready });
+        const changed = room.rules.step(player.state, player.dx, player.dy, dt);
+        moving ||= changed;
+        players.push({ ...room.rules.snapshot(player.state), id, ready: player.ready });
       }
       if (!room.players.size) {
         rooms.delete(code);

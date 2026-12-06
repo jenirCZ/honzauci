@@ -19,12 +19,12 @@ Z vlastního HTML načti `client.js` jako modul a zavolej `await connectMultipla
 
 | Směr | Událost | Data |
 | --- | --- | --- |
-| Klient → server | `room:enter` | `{ action: "create" }`, `{ action: "join", code }` nebo `{ action: "resume", code, resumeToken }`. Potvrzení obsahuje `ok`, případně `code`, `id`, `resumeToken` a `field`, nebo `error`. |
+| Klient → server | `room:enter` | Přidej `game: "arena"` (výchozí) nebo `game: "lobby"` ke každému požadavku.  `{ action: "create" }`, `{ action: "join", code }` nebo `{ action: "resume", code, resumeToken }`. Potvrzení obsahuje `ok`, případně `code`, `id`, `resumeToken` a `field`, nebo `error`. |
 | Klient → server | `input` | Dva argumenty `dx, dy`, každý −1, 0 nebo 1. Posílej průběžně přes `socket.volatile.emit`. |
 | Klient → server | `player:ready` | Boolean synchronizovaný ve stavu místnosti. |
 | Server → klient | `room:state` | `{ tick, players: [{ id, x, y, ready }] }`. Kompletní stav nahrazuje předchozí stav. |
 | Klient → server | `room:leave` | Potvrzení `{ ok: true }`. |
 
-Server počítá polohu 30× za sekundu a během pohybu odesílá výřezy stavu celé místnosti. Klient interpoluje mezi přijatými polohami s bufferem 85 ms. Limit je 16 hráčů na místnost, 24 místností a 30 sekund na návrat se soukromým tokenem. Kód místnosti sdílej účastníkům. Relace a výsledky testovací arény jsou pouze v paměti. Server od klienta přijímá směry pohybu a stav připravenosti. Pravidla pro kvíz, kolize mapy, umístění předmětů nebo závodní body přidej do odpovídající serverové hry a synchronizuj potvrzené změny s klientem.
+Server počítá polohu 30× za sekundu a během pohybu odesílá výřezy stavu celé místnosti. Klient interpoluje mezi přijatými polohami s bufferem 85 ms. Limit je 16 hráčů na místnost, 24 místností a 30 sekund na návrat se soukromým tokenem. Kód místnosti sdílej účastníkům. Relace a výsledky testovací arény jsou pouze v paměti. Server od klienta přijímá směry pohybu a stav připravenosti. Složka serveru obsahuje registr pravidel v `games.mjs`: arénu pro pohyb a lobby pro společnou přípravu. Každá místnost používá jediný registrovaný typ hry. Pro vlastní mapu přidej pravidla vzniku hráče, výpočtu pohybu, kolizí a veřejného stavu. Pro kvízové otázky, předměty, závodní body a podobné události doplň na server konkrétní akce s validací a potvrzením. Kvíz nebo hotový závodní režim se dodává až s pravidly konkrétní hry.
 
 Pro přesun k jinému hostingu stačí Node.js, nastavit `NODE_ENV=production`, `PORT`, `ALLOWED_ORIGINS` a spustit stejný příkaz. Reverzní proxy musí předávat WebSocket upgrade a veřejné TLS. Pak změň adresu ve webovém klientovi.

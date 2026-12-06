@@ -70,10 +70,13 @@ test('10 players share movement, rooms stay separate, reconnect and fallback wor
   assert(starting.players.every(player => !('resumeToken' in player) && !('token' in player)));
 
   const separate = await connected({ transport: 'polling' });
-  const other = await entry(separate, { action: 'create' });
+  const other = await entry(separate, { action: 'create', game: 'lobby' });
   assert.equal(other.ok, true);
+  assert.equal(other.field, null);
   const isolated = await nextState(separate, state => state.players.length > 0);
-  assert.deepEqual(isolated.players.map(player => player.id), [other.id]);
+  assert.deepEqual(isolated.players, [{ id: other.id, ready: false }]);
+  const wrongGame = await connected();
+  assert.deepEqual(await entry(wrongGame, { action: 'join', code: other.code }), { ok: false, error: 'room_missing' });
 
   const movement = Promise.all(players.map((socket, index) => {
     const observed = sessions[(index + 1) % sessions.length].id;
