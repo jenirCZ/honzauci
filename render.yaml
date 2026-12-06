@@ -14,4 +14,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: ALLOWED_ORIGINS
-        value: https://honzauci.cz,https://www.honzauci.cz
+        value: https://honzauci.cz,https://www.honzauci.cz,https://fyzikasliskou.chytrak.cz
+      # Bum Aréna: tajemství pro podpisy (stejné jako v mpconfig.php na Webzdarma) – zadává se ručně v Renderu
+      - key: BUM_SECRET
+        sync: false

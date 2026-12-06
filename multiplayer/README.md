@@ -28,3 +28,25 @@ Z vlastního HTML načti `client.js` jako modul a zavolej `await connectMultipla
 Server počítá polohu 60× za sekundu a během pohybu odesílá plný stav místnosti nejvýše 20× za sekundu. Pokud se stav nemění, odesílá ho dvakrát za sekundu. Klient interpoluje mezi přijatými polohami s bufferem 85 ms. Limit je 32 hráčů na místnost, 24 místností a 30 sekund na návrat se soukromým tokenem. Kód místnosti sdílej účastníkům. Relace a výsledky testovací arény jsou pouze v paměti. Server od klienta přijímá směry pohybu a stav připravenosti. Složka serveru obsahuje registr pravidel v `games.mjs`: arénu pro pohyb a lobby pro společnou přípravu. Každá místnost používá jediný registrovaný typ hry. Pro vlastní mapu přidej pravidla vzniku hráče, výpočtu pohybu, kolizí a veřejného stavu. Pro kvízové otázky, předměty, závodní body a podobné události doplň na server konkrétní akce s validací a potvrzením. Kvíz nebo hotový závodní režim se dodává až s pravidly konkrétní hry.
 
 Pro přesun k jinému hostingu stačí Node.js, nastavit `NODE_ENV=production`, `PORT`, `ALLOWED_ORIGINS` a spustit stejný příkaz. Reverzní proxy musí předávat WebSocket upgrade a veřejné TLS. Pak změň adresu ve webovém klientovi.
+
+## Bum Aréna (jmenný prostor `/bum`)
+
+Hra Bum Aréna (web na Webzdarma, např. `https://fyzikasliskou.chytrak.cz/HTML-aplikace/Bomber/`) používá tento server pro živou online hru.
+Ostatní hry a události `room:*` ve výchozím jmenném prostoru se nemění.
+
+- **Jediný zdroj živého stavu:** lobby i celou partii (pohyb, bomby, výbuchy, boti, vyřazení, kola) počítá server.
+  Pravidla jsou v `bum/game.js` – je to stejný soubor jako v prohlížeči (při změně pravidel ho zkopíruj z `bum-arena/public/game.js`).
+  Každá místnost má vlastní instanci pravidel ve `vm` kontextu.
+- **Přihlášení:** PHP na Webzdarma vydá token platný 10 minut (`api.php?a=mptoken`, HMAC-SHA256 s tajemstvím `BUM_SECRET`),
+  prohlížeč ho pošle v `auth.token`. Funguje pro registrované hráče i hosty bez účtu.
+- **Pohyb:** prohlížeč posílá `{t:'in', d, b, x, y}` (směr, počítadlo bomb, vlastní poloha pro okamžitou odezvu).
+  Server polohu kontroluje (rychlost, zdi, bomby); při nesouladu pošle `{t:'fix'}`. Vyřazení, bonusy a body počítá jen server.
+- **Stav:** `{t:'snap'}` 20× za sekundu, nezměněný stav nejvýš 1× za sekundu, mřížka jen při změně (a každé 2 s).
+  Naměřeno: asi 6 kB/s na klienta během živé hry, 30 klientů ≈ 180 kB/s.
+- **Výsledek:** na konci zápasu server pošle podepsaný výsledek (`save`), prohlížeče ho předají PHP (`api.php?a=mpresult`),
+  které ho ověří, uloží jen jednou a připíše body. Data tak zůstávají na Webzdarma.
+- **Místnost:** 4 hráči + diváci, nejvýš 30 lidí; PIN má 4 číslice. Výpadek do 12 s = návrat na své místo, potom za hráče dohraje bot
+  (po návratu ovládání dostane zpět). Odchod zakladatele hru neukončí.
+- **Proměnné prostředí:** `BUM_SECRET` (aspoň 32 znaků, stejná hodnota jako v `mpconfig.php` vedle `api.php`),
+  `ALLOWED_ORIGINS` musí obsahovat doménu hry. Bez `BUM_SECRET` server připojení do `/bum` odmítne a hra jede přes dotazování PHP.
+- Testy: `npm test` (mj. 30 klientů v jedné místnosti, WebSocket i polling, kontrola polohy, výpadek a návrat, podpis výsledku, objem dat).

@@ -5,6 +5,7 @@ import { performance } from 'node:perf_hooks';
 import express from 'express';
 import { Server } from 'socket.io';
 import { games, roomCapacity } from './games.mjs';
+import { attachBum } from './bum.mjs';
 
 const STEP_MS = 1000 / 60;
 const SNAPSHOT_STEP = 3;
@@ -12,7 +13,7 @@ const IDLE_SNAPSHOT_STEP = 30;
 const REJOIN_MS = 30_000;
 const HERE = fileURLToPath(new URL('./webzdarma/', import.meta.url));
 
-export function createMultiplayer({ origins = [], local = false } = {}) {
+export function createMultiplayer({ origins = [], local = false, bumSecret = process.env.BUM_SECRET ?? '' } = {}) {
   const app = express();
   const http = createServer(app);
   const allowed = new Set(origins);
@@ -43,6 +44,8 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
     }
     next();
   });
+  // Bum Aréna: vlastní jmenný prostor /bum, ostatní hry se nemění
+  const bum = attachBum(io, { secret: bumSecret });
   const rooms = new Map();
   let tick = 0;
   let previous = performance.now();
@@ -214,8 +217,8 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
     }
   }, STEP_MS);
 
-  http.on('close', () => clearInterval(timer));
-  return { http, io, close: () => io.close() };
+  http.on('close', () => { clearInterval(timer); bum.close(); });
+  return { http, io, bum, close: () => io.close() };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
