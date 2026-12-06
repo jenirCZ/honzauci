@@ -4,7 +4,7 @@ Webzdarma obsluhuje web, hry, PHP a MySQL. Prohlížeč vedle toho komunikuje p�
 
 ## Spuštění a kontrola
 
-Z adresáře `multiplayer` spusť `npm ci`, `npm test` a `npm start`. Zkouška se otevře na `http://localhost:10000/`. Test otevře deset klientů v jedné místnosti a dalšího v oddělené místnosti. Ověří také WebSocket, náhradní HTTP polling, synchronizaci pohybu, návrat do místnosti a odmítnutí nepovoleného webového původu.
+Z adresáře `multiplayer` spusť `npm ci`, `npm test` a `npm start`. Zkouška se otevře na `http://localhost:10000/`. Test otevře 32 klientů v jedné místnosti a dalšího v oddělené místnosti. Ověří také WebSocket, náhradní HTTP polling, synchronizaci pohybu, návrat do místnosti a odmítnutí nepovoleného webového původu.
 
 ## Render a Webzdarma
 
@@ -25,6 +25,6 @@ Z vlastního HTML načti `client.js` jako modul a zavolej `await connectMultipla
 | Server → klient | `room:state` | `{ tick, players: [{ id, x, y, ready }] }`. Kompletní stav nahrazuje předchozí stav. |
 | Klient → server | `room:leave` | Potvrzení `{ ok: true }`. |
 
-Server počítá polohu 30× za sekundu a během pohybu odesílá výřezy stavu celé místnosti. Klient interpoluje mezi přijatými polohami s bufferem 85 ms. Limit je 16 hráčů na místnost, 24 místností a 30 sekund na návrat se soukromým tokenem. Kód místnosti sdílej účastníkům. Relace a výsledky testovací arény jsou pouze v paměti. Server od klienta přijímá směry pohybu a stav připravenosti. Složka serveru obsahuje registr pravidel v `games.mjs`: arénu pro pohyb a lobby pro společnou přípravu. Každá místnost používá jediný registrovaný typ hry. Pro vlastní mapu přidej pravidla vzniku hráče, výpočtu pohybu, kolizí a veřejného stavu. Pro kvízové otázky, předměty, závodní body a podobné události doplň na server konkrétní akce s validací a potvrzením. Kvíz nebo hotový závodní režim se dodává až s pravidly konkrétní hry.
+Server počítá polohu 60× za sekundu a během pohybu odesílá plný stav místnosti nejvýše 20× za sekundu. Pokud se stav nemění, odesílá ho dvakrát za sekundu. Klient interpoluje mezi přijatými polohami s bufferem 85 ms. Limit je 32 hráčů na místnost, 24 místností a 30 sekund na návrat se soukromým tokenem. Kód místnosti sdílej účastníkům. Relace a výsledky testovací arény jsou pouze v paměti. Server od klienta přijímá směry pohybu a stav připravenosti. Složka serveru obsahuje registr pravidel v `games.mjs`: arénu pro pohyb a lobby pro společnou přípravu. Každá místnost používá jediný registrovaný typ hry. Pro vlastní mapu přidej pravidla vzniku hráče, výpočtu pohybu, kolizí a veřejného stavu. Pro kvízové otázky, předměty, závodní body a podobné události doplň na server konkrétní akce s validací a potvrzením. Kvíz nebo hotový závodní režim se dodává až s pravidly konkrétní hry.
 
 Pro přesun k jinému hostingu stačí Node.js, nastavit `NODE_ENV=production`, `PORT`, `ALLOWED_ORIGINS` a spustit stejný příkaz. Reverzní proxy musí předávat WebSocket upgrade a veřejné TLS. Pak změň adresu ve webovém klientovi.

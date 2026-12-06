@@ -1,5 +1,8 @@
 const field = { width: 720, height: 420 };
 const speed = 160;
+const rows = 4;
+const columns = 8;
+export const roomCapacity = rows * columns;
 
 function clamp(value, max) {
   return Math.min(max - 14, Math.max(14, value));
@@ -8,7 +11,10 @@ function clamp(value, max) {
 const arena = {
   field,
   spawn(slot) {
-    return { x: 80 + (slot % 4) * 170, y: 65 + Math.floor(slot / 4) * 95 };
+    return {
+      x: (slot % columns + 0.5) * field.width / columns,
+      y: (Math.floor(slot / columns) + 0.5) * field.height / rows,
+    };
   },
   step(position, dx, dy, dt) {
     const x = clamp(position.x + dx * speed * dt, field.width);

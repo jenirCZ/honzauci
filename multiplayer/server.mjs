@@ -1,13 +1,14 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import express from 'express';
 import { Server } from 'socket.io';
-import { games } from './games.mjs';
+import { games, roomCapacity } from './games.mjs';
 
-const STEP_MS = 1000 / 30;
-const ROOM_CAPACITY = 16;
+const STEP_MS = 1000 / 60;
+const SNAPSHOT_STEP = 3;
+const IDLE_SNAPSHOT_STEP = 30;
 const REJOIN_MS = 30_000;
 const HERE = fileURLToPath(new URL('./webzdarma/', import.meta.url));
 
@@ -95,7 +96,7 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
         let newCode;
         do newCode = randomBytes(4).toString('hex').toUpperCase();
         while (rooms.has(newCode));
-        room = { code: newCode, game, rules, players: new Map(), dirty: true };
+        room = { code: newCode, game, rules, players: new Map(), nextPlayerId: 0, dirty: true };
         rooms.set(newCode, room);
       } else if (action === 'join' || action === 'resume') {
         room = /^[A-F0-9]{8}$/.test(code) && rooms.get(code);
@@ -106,7 +107,7 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
           );
           if (!player) return ack({ ok: false, error: 'resume_expired' });
         }
-        if (!player && room.players.size >= ROOM_CAPACITY) {
+        if (!player && room.players.size >= roomCapacity) {
           return ack({ ok: false, error: 'room_full' });
         }
       } else {
@@ -114,9 +115,13 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
       }
 
       if (!player) {
-        const slot = room.players.size;
+        const occupied = new Set([...room.players.values()].map(entry => entry.slot));
+        let slot = 0;
+        while (occupied.has(slot)) slot++;
         player = {
-          id: randomUUID(), token: randomBytes(24).toString('base64url'),
+          id: (room.nextPlayerId++).toString(36),
+          token: randomBytes(24).toString('base64url'),
+          slot,
           state: room.rules.spawn(slot),
           dx: 0, dy: 0, inputAt: now, ready: false,
         };
@@ -180,9 +185,10 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
     const dt = Math.min(now - previous, STEP_MS * 2) / 1000;
     previous = now;
     tick++;
+    const sendFrame = tick % SNAPSHOT_STEP === 0;
+    const sendIdleFrame = tick % IDLE_SNAPSHOT_STEP === 0;
     for (const [code, room] of rooms) {
       const players = [];
-      let moving = false;
       for (const [id, player] of room.players) {
         if (!player.socket) {
           if (player.expires <= now) room.players.delete(id);
@@ -193,15 +199,15 @@ export function createMultiplayer({ origins = [], local = false } = {}) {
           player.dy = 0;
         }
         const changed = room.rules.step(player.state, player.dx, player.dy, dt);
-        moving ||= changed;
-        players.push({ ...room.rules.snapshot(player.state), id, ready: player.ready });
+        room.dirty ||= changed;
+        if (sendFrame) players.push({ ...room.rules.snapshot(player.state), id, ready: player.ready });
       }
       if (!room.players.size) {
         rooms.delete(code);
         continue;
       }
       // Full volatile snapshots supersede earlier positions and repair lost updates.
-      if (players.length && (moving || room.dirty || tick % 6 === 0)) {
+      if (players.length && (room.dirty || sendIdleFrame)) {
         io.to(code).volatile.emit('room:state', { tick, players });
         room.dirty = false;
       }
