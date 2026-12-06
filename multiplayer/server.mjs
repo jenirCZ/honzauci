@@ -6,6 +6,7 @@ import express from 'express';
 import { Server } from 'socket.io';
 import { games, roomCapacity } from './games.mjs';
 import { attachBum } from './bum.mjs';
+import { attachZima } from './zima.mjs';
 
 const STEP_MS = 1000 / 60;
 const SNAPSHOT_STEP = 3;
@@ -46,6 +47,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
   });
   // Bum Aréna: vlastní jmenný prostor /bum, ostatní hry se nemění
   const bum = attachBum(io, { secret: bumSecret });
+  // Zimní výprava: vlastní jmenný prostor /zima (stejné tajemství, jiný druh tokenu)
+  const zima = attachZima(io, { secret: bumSecret });
   const rooms = new Map();
   let tick = 0;
   let previous = performance.now();
@@ -217,8 +220,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
     }
   }, STEP_MS);
 
-  http.on('close', () => { clearInterval(timer); bum.close(); });
-  return { http, io, bum, close: () => io.close() };
+  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); });
+  return { http, io, bum, zima, close: () => io.close() };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

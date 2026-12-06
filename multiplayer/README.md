@@ -50,3 +50,13 @@ Ostatní hry a události `room:*` ve výchozím jmenném prostoru se nemění.
 - **Proměnné prostředí:** `BUM_SECRET` (aspoň 32 znaků, stejná hodnota jako v `mpconfig.php` vedle `api.php`),
   `ALLOWED_ORIGINS` musí obsahovat doménu hry. Bez `BUM_SECRET` server připojení do `/bum` odmítne a hra jede přes dotazování PHP.
 - Testy: `npm test` (mj. 30 klientů v jedné místnosti, WebSocket i polling, kontrola polohy, výpadek a návrat, podpis výsledku, objem dat).
+
+## Zimní výprava Velkou Bíteší (jmenný prostor `/zima`)
+
+- Živý pohyb spoluhráčů ve světě hry (oblast, poloha, směr, vozidlo, gesto) – kód v `zima.mjs`.
+- Mise, body a ukládání zůstávají v PHP/MySQL na Webzdarma (`unikovka-vanoce/api.php`).
+- Přihlášení: token druhu `ztok` z `api.php?a=mptoken`, podepsaný stejným tajemstvím jako Bum Aréna (`BUM_SECRET`).
+- Server kontroluje rychlost (max. 330 px/s) a přesuny (dveře, autobus nejvýš 1× za 1,2 s).
+  Hráčům ve stejné oblasti posílá jen změny ~15× za s; celý stav posílá každé 2 s.
+- Po výpadku zůstane panáček 10 s stát. Při nedostupnosti serveru hra přejde na dotazování PHP.
+- Test: `npm test` (`test/zima.test.mjs` – 30 hráčů, rychlost, oblasti, návrat po výpadku).
