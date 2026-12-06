@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multiplayerová zkouška | Honza učí!</title>
+  <style>
+    * { box-sizing: border-box }
+    body { font: 1rem/1.5 system-ui, sans-serif; background: #0e1828; color: #f0f5ff; margin: 0 }
+    main { max-width: 780px; margin: auto; padding: 2rem 1rem }
+    h1 { line-height: 1.15 }
+    form, nav { display: flex; gap: .55rem; flex-wrap: wrap }
+    input, button { font: inherit; border: 0; border-radius: .4rem; padding: .65rem .85rem }
+    input { min-width: 0; width: 10rem }
+    button { cursor: pointer; color: #0e1828; background: #9af4c0; font-weight: 650 }
+    button:disabled { opacity: .55; cursor: default }
+    canvas { display: block; width: 100%; background: #172941; border-radius: .65rem }
+    nav { justify-content: center; margin-top: 1rem; touch-action: none }
+    nav button { min-width: 3rem }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Multiplayerová zkouška</h1>
+  <form>
+    <button id="create" type="button">Vytvořit místnost</button>
+    <input id="code" maxlength="8" placeholder="Kód místnosti" aria-label="Kód místnosti" autocomplete="off" spellcheck="false">
+    <button id="join">Připojit se</button>
+    <button id="leave" type="button" disabled>Odejít</button>
+  </form>
+  <p id="status" role="status">Otevři stránku na více zařízeních a použij stejný kód místnosti.</p>
+  <canvas width="720" height="420" aria-label="Herní plocha"></canvas>
+  <nav aria-label="Ovládání pohybu">
+    <button data-key="ArrowLeft" aria-label="Vlevo">←</button>
+    <button data-key="ArrowUp" aria-label="Nahoru">↑</button>
+    <button data-key="ArrowDown" aria-label="Dolů">↓</button>
+    <button data-key="ArrowRight" aria-label="Vpravo">→</button>
+  </nav>
+  <p>Pohyb šipkami, klávesami WASD nebo tlačítky pod mapou. Tvoje postava je zelená.</p>
+</main>
+<script type="module" src="./demo.js"></script>
+</body>
+</html>

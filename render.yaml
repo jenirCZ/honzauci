@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: honzauci-multiplayer
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: multiplayer
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 24.23.0
+      - key: NODE_ENV
+        value: production
+      - key: ALLOWED_ORIGINS
+        value: https://honzauci.cz,https://www.honzauci.cz
