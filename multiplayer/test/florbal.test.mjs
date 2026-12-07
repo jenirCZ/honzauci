@@ -124,3 +124,28 @@ test('florbal: kličky A/S/D – lidský hráč s míčkem, stav kličky ve sní
   assert.equal(p.deke, null, 'klička po chvíli skončí');
   sim.press(0, 'KeyA');   // cooldown nebo ztráta míčku – nesmí spadnout
 });
+
+test('florbal: prostrčení (S) – míček projede obránci, útočník ho oběhne a sebere', () => {
+  let won = 0, sent = 0, started = 0;
+  for (let n = 0; n < 40; n++) {
+    const sim = createSim({ noReplay: true });
+    sim.setupTeams(0, 1); sim.newMatch({ humans: [0], len: 300, diff: 1, training: { att: 1, def: 1 } });
+    for (let i = 0; i < 120 * 6 && sim.S.phase !== 'live'; i++) sim.step(1 / 120);
+    const A = sim.teams[0], D = sim.teams[1], p = A.players.find(q => !q.goalie), d = D.players.find(q => !q.goalie), dir = A.dir;
+    p.x = 0; p.z = 0; p.vx = 5 * dir; p.vz = 0; p.f = Math.atan2(dir, 0);
+    d.x = 2.6 * dir; d.z = 0.1; d.vx = -1.5 * dir; d.vz = 0; d.f = Math.atan2(-dir, 0);
+    sim.ball.owner = p; sim.ball.last = p; A.ctrl = p; p.dekeCd = 0; d.noPick = 0;
+    sim.setMove(0, dir, 0, false); sim.step(1 / 120);
+    sim.press(0, 'KeyS');
+    if (p.deke?.kind !== 's') continue;                 // míček mezitím vypíchnut / klička na cooldownu
+    started++;
+    let loose = false;
+    for (let i = 0; i < 240; i++) { sim.step(1 / 120); if (!sim.ball.owner) loose = true; }
+    if (loose) sent++;
+    assert.equal(p.deke, null, 'klička skončí');
+    if (sim.ball.owner === p && (p.x - d.x) * dir > 0) won++;
+  }
+  assert.ok(started > 34, `prostrčení se spustilo ${started}/40`);
+  assert.ok(sent > 30, `míček opustí čepel ${sent}/40`);
+  assert.ok(won > 22 && won < 40, `úspěšnost prostrčení ${won}/40`);
+});
