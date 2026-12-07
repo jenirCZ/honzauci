@@ -101,3 +101,26 @@ test('florbal: zápas 1 na 1, 28 diváků, vstupy, výpadek a návrat, podepsan�
     console.log(`florbal: ${rate.toFixed(0)} B/s na diváka, snímek ${B2.snaps.at(-1)[1].byteLength} B`);
   } finally { for (const c of all) c.sock.close(); mpx.close(); mpx.http.close(); }
 });
+
+test('florbal: kličky A/S/D – lidský hráč s míčkem, stav kličky ve snímku', () => {
+  const sim = createSim({ noReplay: true });
+  sim.setupTeams(0, 1); sim.newMatch({ humans: [0], len: 300, diff: 0.92 });
+  let p = null;
+  for (let i = 0; i < 120 * 120 && !p; i++) {
+    sim.step(1 / 120);
+    const o = sim.ball.owner;
+    if (sim.S.phase === 'live' && o && o.team.id === 0 && !o.goalie && !o.shot && o.dekeCd <= 0) { sim.teams[0].ctrl = o; p = o; }
+  }
+  assert.ok(p, 'domácí hráč získal míček');
+  sim.setMove(0, 1, 0, false);
+  sim.press(0, 'KeyD');
+  assert.equal(p.deke?.kind, 'd');
+  sim.step(1 / 120);
+  const o = sim.decodeSnap(sim.encodeSnap());
+  const v = o.p.get(sim.keyOf(p)).dk;
+  assert.equal(Math.floor(Math.abs(v) / 1000), 1, 'druh kličky ve snímku');
+  assert.deepEqual(Object.keys(sim.dekeOf(v)).sort(), ['dur', 'kind', 'side', 't', 'view']);
+  for (let i = 0; i < 120; i++) sim.step(1 / 120);
+  assert.equal(p.deke, null, 'klička po chvíli skončí');
+  sim.press(0, 'KeyA');   // cooldown nebo ztráta míčku – nesmí spadnout
+});

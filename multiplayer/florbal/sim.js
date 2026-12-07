@@ -67,6 +67,7 @@ class Player {
     this.dive = 0; this.hold = 0; this.celebrate = 0; this.goals = 0; this.assists = 0; this.energy = 1; this.subbing = false;
     this.drib = Math.random() * 6; this.bx = -0.24; this.bz = 0.62; this.shot = null; this.rOwn = 0;
     this.block = 0; this.blockCd = 0; this.poke = 0; this.tw = 0; this.oneT = 0;
+    this.deke = null; this.dekeCd = 0; this.faked = 0; this.alx = 0;
     this.scale = rand(0.93, 1.07);
     this.m = H.mesh ? H.mesh(team, num, goalie, noStick, name, this.scale) : null;
     // každý hráč jinak rychlý (veteráni o něco pomalejší, vyšší hráči mírně rychlejší)
@@ -291,7 +292,7 @@ function pokeCheck(p) {
   if (!c || c.team === p.team || c.goalie || dp > 1.6) return;
   // zezadu se vypichuje hůř (a reálně hrozí faul)
   const behind = Math.cos(c.f) * (p.z - c.z) + Math.sin(c.f) * (p.x - c.x) < -0.3;
-  const chance = clamp(0.95 - d * 0.35, 0.3, 0.88) * (behind ? 0.6 : 1) * (c.shot ? 1.15 : 1) * (0.9 + 0.1 * p.skill / c.skill);
+  const chance = clamp(0.95 - d * 0.35, 0.3, 0.88) * (behind ? 0.6 : 1) * (c.shot ? 1.15 : 1) * (0.9 + 0.1 * p.skill / c.skill) * dekeGuard(c);
   if (Math.random() < chance) { steal(p, 0.7); addFeed(`🏑 ${p.name} vypíchl míček`, p.team.css); }
   else { p.swing = 0.4; sound.hit(0.1); }
 }
@@ -300,6 +301,49 @@ function steal(d, keep = 0.55) {
   c.noPick = 0.45; d.stealCd = 0.6; d.swing = 0.5; sound.hit(0.2);
   if (Math.random() < keep) { setOwner(d); }
   else { release(c, rand(-3, 3) + d.vx * 0.5, rand(-3, 3) + d.vz * 0.5, 0); ball.last = d; }
+}
+
+// ---------- kličky a finty (A = otočka, S = stažení, D = klička do strany) ----------
+const DEKE = { d: 0.5, a: 0.72, s: 0.6 };
+const DEKE_I = { d: 1, a: 2, s: 3 }, DEKE_K = ['', 'd', 'a', 's'];
+// strana = +1 vlevo (bekhend), -1 vpravo (forhend); bez volby uhne od nejbližšího obránce
+function nearestOpp(p, maxD = 4) {
+  let best = null, bd = maxD;
+  for (const o of teams[1 - p.team.id].players) { if (o.goalie || o.subbing) continue; const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < bd) { bd = d; best = o; } }
+  return best;
+}
+const latOf = (p, x, z) => x * Math.cos(p.f) - z * Math.sin(p.f);     // boční složka vůči hráči (+ = jeho levá)
+function startDeke(p, kind, side) {
+  if (ball.owner !== p || p.goalie || p.shot || p.charge > 0.04 || p.deke || p.dekeCd > 0 || S.phase !== 'live') return false;
+  const o = nearestOpp(p);
+  if (!side) side = o ? (latOf(p, o.x - p.x, o.z - p.z) > 0 ? -1 : 1) : (Math.random() < 0.5 ? -1 : 1);
+  const dur = DEKE[kind];
+  p.deke = { kind, t: 0, dur, side, f0: p.f, sx: side * Math.cos(p.f), sz: -side * Math.sin(p.f), vx: p.vx, vz: p.vz };
+  p.dekeCd = dur + 0.75;
+  // obránci před hráčem se nechají nachytat (lepší kličkař / horší obránce = častěji)
+  const fx = Math.sin(p.f), fz = Math.cos(p.f);
+  for (const q of teams[1 - p.team.id].players) {
+    if (q.goalie || q.subbing) continue;
+    const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+    if (d > 3.2 || (dx * fx + dz * fz) / (d || 1) < -0.35) continue;
+    const closing = -((q.vx - p.vx) * dx + (q.vz - p.vz) * dz) / (d || 1);
+    if (kind === 's' && closing < 1.2 && d > 1.6) continue;          // stažení nachytá jen toho, kdo se řítí proti
+    const human = q.manual && q === q.team.ctrl;
+    const ch = clamp(0.55 + 0.3 * p.skill - 0.25 * q.skill + (kind === 's' ? closing * 0.06 : 0), 0.25, 0.9);
+    if (human || Math.random() < ch) { q.faked = kind === 'a' ? 0.4 : 0.55; q.stealCd = Math.max(q.stealCd, q.faked + 0.15); }
+  }
+  sound.hit(0.06);
+  return true;
+}
+// při kličce se míček vypichuje hůř (u otočky je schovaný za tělem)
+const dekeGuard = c => !c.deke ? 1 : c.deke.kind === 'a' ? 0.12 : c.deke.kind === 'd' ? 0.35 : 0.5;
+function updateDeke(p, dt) {
+  const k = p.deke; if (!k || k.view) return;
+  k.t += dt;
+  if (k.t >= k.dur || ball.owner !== p || S.phase !== 'live') {
+    if (k.kind === 'a') p.f = k.f0 + Math.atan2(Math.sin(p.f - k.f0), Math.cos(p.f - k.f0));
+    p.deke = null;
+  }
 }
 
 // =====================================================================
@@ -405,6 +449,7 @@ function teamAI(team, dt) {
       if (Math.hypot(sx - ball.x, sz - ball.z) < 0.65) {
         let rate = 1.25 * p.skill / ball.owner.skill;
         if (isH(ball.owner.team.id)) rate *= 0.2 + 0.6 * S.diff;
+        rate *= dekeGuard(ball.owner);
         if (Math.random() < rate * dt) { steal(p); break; }
       }
     }
@@ -439,6 +484,19 @@ function carrierAI(p, dt) {
       if (pw > 0.8) startShot(p, pw, aimZ, rand(0.08, 0.95), rand(0.3, 0.42));
       else startShot(p, Math.min(pw, 0.7), aimZ, rand(0.1, 0.8), rand(0.26, 0.34), 'wrist');
       return;
+    }
+  }
+  // klička – když obránce stojí v cestě, AI ho zkusí obejít fintou
+  if (!p.deke && p.dekeCd <= 0) {
+    const o = nearestOpp(p, 2.7);
+    if (o) {
+      const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz), front = (dx * Math.sin(p.f) + dz * Math.cos(p.f)) / (d || 1);
+      const closing = -((o.vx - p.vx) * dx + (o.vz - p.vz) * dz) / (d || 1);
+      if (front > 0.15 && Math.random() < 0.9 * p.skill * (0.45 + 0.55 * agg) * dt) {
+        const r = Math.random();
+        const kind = closing > 2.6 && r < 0.45 ? 's' : d < 1.4 && r < 0.4 ? 'a' : 'd';
+        if (startDeke(p, kind)) return;
+      }
     }
   }
   // přihrávka
@@ -612,16 +670,52 @@ function pushOutBox(p, s, x0, x1, hz) { // obdélník v lokálních souřadnicí
 function movePlayer(p, dt) {
   let dvx = 0, dvz = 0;
   if (p.manual) { dvx = p.mvx; dvz = p.mvz; }
+  else if (p.faked > 0) { dvx = p.vx * 1.04; dvz = p.vz * 1.04; }      // nachytaný obránce: setrvačností pokračuje špatným směrem
   else {
     const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
     if (d > 0.05) { const sp = Math.min(p.maxSpeed * p.urg, d * 2.6); dvx = dx / d * sp; dvz = dz / d * sp; }
   }
-  // zrychlení jako u člověka: rozběh ~6–7 m/s², brzdění a obrátka rychlejší (~11 m/s²)
-  let ex = dvx - p.vx, ez = dvz - p.vz; const el = Math.hypot(ex, ez);
-  const speeding = ex * p.vx + ez * p.vz > 0 || Math.hypot(p.vx, p.vz) < 0.5;
-  const acc = (p.goalie ? 12 : speeding ? 6.8 * (0.85 + 0.15 * p.energy) : 11) * (p.manual ? 1.25 : 1) * dt;
-  if (el > acc) { ex *= acc / el; ez *= acc / el; }
-  p.vx += ex; p.vz += ez;
+  const E = 0.85 + 0.15 * p.energy, carrier = ball.owner === p;
+  let up = 6.8 * E, brake = 10.5, lat = 8.6 * E * (carrier ? 0.86 : 1);  // rozběh / brzdění / boční (dostředivé) zrychlení v m/s²
+  if (p.manual) { up *= 1.2; brake *= 1.12; lat *= 1.12; }
+  const k = p.deke;
+  if (k) {
+    const u = k.t / k.dur;
+    if (k.kind === 'd') {
+      // klička: krátké naznačení na opačnou stranu, pak výbušný úkrok do strany
+      const b = u < 0.22 ? -1.6 : u < 0.72 ? 4.6 : 0;
+      dvx += k.sx * b; dvz += k.sz * b; lat *= 2.4; up *= 1.3;
+    } else if (k.kind === 'a') {
+      // otočka: hráč se točí kolem míčku, drží směr, ale zpomalí
+      const sp0 = Math.hypot(k.vx, k.vz), sp1 = Math.min(sp0, p.maxSpeed * 0.7), l = Math.hypot(dvx, dvz);
+      if (l > 0.1) { dvx = dvx / l * sp1; dvz = dvz / l * sp1; } else if (sp0 > 0.1) { dvx = k.vx / sp0 * sp1; dvz = k.vz / sp0 * sp1; }
+    } else if (k.kind === 's') {
+      // stažení: prudké zastavení s míčkem u nohou, pak výbušný rozjezd
+      if (u < 0.5) { dvx = dvz = 0; brake = 17; }
+      else { dvx *= 1.18; dvz *= 1.18; up *= 1.7; lat *= 1.6; }
+    }
+  }
+  const vm = Math.hypot(p.vx, p.vz);
+  let ax, az;
+  if (p.goalie || vm < 0.4) {
+    let ex = dvx - p.vx, ez = dvz - p.vz; const el = Math.hypot(ex, ez), acc = (p.goalie ? 12 : Math.max(up, 8)) * dt;
+    if (el > acc) { ex *= acc / el; ez *= acc / el; }
+    ax = ex; az = ez;
+  } else {
+    // zrychlení rozložené na podélné (rozběh/brzda) a boční (zatáčka): v plné rychlosti hráč zatáčí ve větším oblouku,
+    // pomalý hráč se otočí skoro na místě (zapíchne nohu)
+    const ux = p.vx / vm, uz = p.vz / vm, nx = uz, nz = -ux;
+    const ex = dvx - p.vx, ez = dvz - p.vz;
+    let et = ex * ux + ez * uz, en = ex * nx + ez * nz;
+    const upE = up * (1.15 - 0.3 * Math.min(1, vm / 7));                 // ve vyšší rychlosti se zrychluje hůř
+    const latE = lat * (1 + 1.3 * Math.max(0, 1 - vm / 3.2));
+    et = clamp(et, -brake * dt, upE * dt); en = clamp(en, -latE * dt, latE * dt);
+    ax = ux * et + nx * en; az = uz * et + nz * en;
+  }
+  p.vx += ax; p.vz += az;
+  { const vc = Math.hypot(p.vx, p.vz), vmax = (p.goalie ? 4.5 : 7.9) * (p.speedF || 1); if (vc > vmax) { p.vx *= vmax / vc; p.vz *= vmax / vc; } }   // lidské maximum ~28 km/h
+  // boční zrychlení v souřadnicích hráče (pro setrvačnost míčku a náklon)
+  if (dt > 0) p.alx = lerp(p.alx || 0, clamp(latOf(p, ax, az) / dt, -20, 20), 1 - Math.exp(-12 * dt));
   p.x += p.vx * dt; p.z += p.vz * dt;
   rinkCollide(p, 0.35, 0);
   for (const s of [1, -1]) {
@@ -638,12 +732,29 @@ function movePlayer(p, dt) {
   else if (ball.owner === p) want = sp > 0.6 ? Math.atan2(p.vx, p.vz) : Math.atan2(p.team.dir, 0);
   else if (sp > 1.4) want = Math.atan2(p.vx, p.vz);
   else want = Math.atan2(ball.x - p.x, ball.z - p.z);
-  p.f += angDiff(p.f, want) * (1 - Math.exp(-11 * dt));
+  if (k && k.kind === 'a') { k.f0 += angDiff(k.f0, want) * (1 - Math.exp(-4 * dt)); p.f = k.f0 + k.side * Math.PI * 2 * easeIO(Math.min(1, k.t / k.dur)); return; }
+  p.f += angDiff(p.f, want) * (1 - Math.exp(-(p.goalie ? 11 : 9 + 4 * Math.max(0, 1 - sp / 4)) * dt));
 }
+// srážky těl: hráči se odstrčí a vymění si hybnost (těžší a rychlejší hráč odstrčí lehčího)
+const massOf = p => (p.goalie ? 95 : 78) * (p.scale || 1) ** 3;
 function separate() {
   for (let i = 0; i < everyone.length; i++) for (let j = i + 1; j < everyone.length; j++) {
     const a = everyone[i], b = everyone[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), m = 0.58;
-    if (d < m && d > 1e-4) { const k = (m - d) / d * 0.5; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; }
+    if (d >= m || d < 1e-4) continue;
+    const ma = massOf(a), mb = massOf(b), wa = mb / (ma + mb), wb = ma / (ma + mb), nx = dx / d, nz = dz / d, pen = m - d;
+    a.x -= nx * pen * wa; a.z -= nz * pen * wa; b.x += nx * pen * wb; b.z += nz * pen * wb;
+    const rel = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+    if (rel >= 0) continue;
+    const jn = -(1 + 0.2) * rel / (1 / ma + 1 / mb);
+    a.vx -= jn / ma * nx; a.vz -= jn / ma * nz; b.vx += jn / mb * nx; b.vz += jn / mb * nz;
+    // tvrdý střet se soupeřem může hráči vyrazit míček (u otočky je míček chráněný tělem)
+    if (S.phase === 'live' && -rel > 3.4 && a.team !== b.team && a.team.id < 2 && b.team.id < 2) {
+      const c = ball.owner === a ? a : ball.owner === b ? b : null;
+      if (c && !c.goalie && !(c.deke && c.deke.kind === 'a') && Math.random() < 0.3) {
+        const o = c === a ? b : a;
+        release(c, c.vx * 0.6 + o.vx * 0.4 + rand(-1.5, 1.5), c.vz * 0.6 + o.vz * 0.4 + rand(-1.5, 1.5), 0); ball.last = o; sound.hit(0.12);
+      }
+    }
   }
 }
 
@@ -665,8 +776,23 @@ function stepBall(dt) {
         p.bx = lx; p.bz = lz;
       }
       else if (p.shot || p.charge > 0.04) { lx = -0.36; lz = 0.6; }                  // míček připravený k příklepu
+      else if (p.deke) {
+        const d = p.deke, u = d.t / d.dur, sd = d.side, sm = x => easeIO(clamp(x, 0, 1));
+        if (d.kind === 'd') {
+          // klička: míček na opačnou stranu (naznačení), pak přetažení přes tělo na stranu úkroku
+          if (u < 0.25) { lx = lerp(-0.2, -sd * 0.34 - 0.06, sm(u / 0.25)); lz = 0.58; }
+          else if (u < 0.7) { lx = lerp(-sd * 0.34 - 0.06, sd * 0.46 - 0.04, sm((u - 0.25) / 0.45)); lz = lerp(0.58, 0.5, sm((u - 0.25) / 0.45)); }
+          else { lx = lerp(sd * 0.46 - 0.04, -0.2, sm((u - 0.7) / 0.3)); lz = 0.55; }
+        } else if (d.kind === 'a') { lx = -0.34; lz = 0.4 + 0.08 * Math.sin(u * Math.PI); }   // otočka: míček těsně u čepele, tělo mezi ním a obráncem
+        else {
+          // stažení: čepel přitáhne míček až pod tělo, pak ho vyšle dopředu
+          if (u < 0.5) { lx = lerp(-0.2, -0.3, sm(u / 0.5)); lz = lerp(0.58, 0.02, sm(u / 0.5)); }
+          else { lx = lerp(-0.3, -0.2, sm((u - 0.5) / 0.5)); lz = lerp(0.02, 0.62, sm((u - 0.5) / 0.5)); }
+        }
+      }
       else { lx = -0.2 + Math.sin(p.drib) * (0.15 + sp * 0.006); lz = 0.55 + sp * 0.03 + Math.cos(p.drib * 2) * 0.035; }
-      const k = 1 - Math.exp(-16 * dt); p.bx += (lx - p.bx) * k; p.bz += (lz - p.bz) * k;
+      if (!p.deke) lx -= clamp((p.alx || 0) * 0.013, -0.13, 0.13);      // setrvačnost: v ostré zatáčce míček ujíždí ven z oblouku
+      const k = 1 - Math.exp(-(p.deke ? 26 : 16) * dt); p.bx += (lx - p.bx) * k; p.bz += (lz - p.bz) * k;
       const [nx, nz] = p.local(p.bx, p.bz);
       ball.vx = (nx - ball.x) / dt; ball.vz = (nz - ball.z) / dt;
       if (Math.hypot(ball.vx, ball.vz) > 15) { ball.vx = p.vx; ball.vz = p.vz; }
@@ -927,7 +1053,7 @@ function endGame() {
 
 function step(dt) {
   S.time += dt;
-  for (const p of allPlayers) { p.noPick -= dt; p.stealCd -= dt; p.swing = Math.max(0, p.swing - dt * 3); p.block = Math.max(0, p.block - dt); p.blockCd -= dt; p.poke = Math.max(0, p.poke - dt); if (p.throwT > 0) p.throwT -= dt; if (p.oneT > 0 && (p.oneT -= dt) <= 0 && ball.owner !== p) p.charge = 0; p.dive *= Math.exp(-3 * dt); p.celebrate = Math.max(0, p.celebrate - dt); }
+  for (const p of allPlayers) { p.noPick -= dt; p.stealCd -= dt; p.swing = Math.max(0, p.swing - dt * 3); p.block = Math.max(0, p.block - dt); p.blockCd -= dt; p.poke = Math.max(0, p.poke - dt); if (p.throwT > 0) p.throwT -= dt; if (p.oneT > 0 && (p.oneT -= dt) <= 0 && ball.owner !== p) p.charge = 0; p.dive *= Math.exp(-3 * dt); p.celebrate = Math.max(0, p.celebrate - dt); p.dekeCd -= dt; p.faked = Math.max(0, p.faked - dt); if (p.deke) updateDeke(p, dt); }
   S.phaseT -= dt;
   const playMode = S.mode === 'play';
   if (S.phase === 'intro') {
@@ -1006,7 +1132,10 @@ function step(dt) {
 // =====================================================================
 // ---------- záznam gólu ----------
 const REC = []; let recTick = 0;
-const snapP = p => [p.x, p.z, p.f, p.vx, p.vz, p.anim, p.swing, p.charge, p.dive, p.celebrate, ball.owner === p ? 1 : 0, p.bx, p.bz, p.drib, p.block, p.poke, p.tw || 0];
+// klička v jednom čísle: ±(druh × 1000 + průběh × 999), znaménko = strana
+const dekeCode = p => p.deke ? p.deke.side * (DEKE_I[p.deke.kind] * 1000 + Math.round(Math.min(1, p.deke.t / p.deke.dur) * 999)) : 0;
+const dekeOf = v => { if (!v) return null; const a = Math.abs(v), kind = DEKE_K[Math.floor(a / 1000)]; return kind ? { kind, t: (a % 1000) / 999, dur: 1, side: Math.sign(v), view: true } : null; };
+const snapP = p => [p.x, p.z, p.f, p.vx, p.vz, p.anim, p.swing, p.charge, p.dive, p.celebrate, ball.owner === p ? 1 : 0, p.bx, p.bz, p.drib, p.block, p.poke, p.tw || 0, dekeCode(p)];
 function record() {
   if (++recTick % 2) return;
   REC.push({ who: everyone.slice(), p: everyone.map(snapP), b: [ball.x, ball.y, ball.z] });
@@ -1022,7 +1151,7 @@ function startReplay() {
 function endReplay() {
   if (S.phase !== 'replay') return;
   if (H.replay) H.replay(false); REC.length = 0; S.camSnap = true;
-  for (const p of allPlayers) p.rOwn = 0;
+  for (const p of allPlayers) { p.rOwn = 0; p.deke = null; }
   if (S.period > 3) endGame(); else startFaceoff();
 }
 function applyReplay(t) {
@@ -1033,7 +1162,7 @@ function applyReplay(t) {
     p.x = lerp(a[0], b[0], k); p.z = lerp(a[1], b[1], k); p.f = a[2] + angDiff(a[2], b[2]) * k;
     p.vx = lerp(a[3], b[3], k); p.vz = lerp(a[4], b[4], k); p.anim = lerp(a[5], b[5], k);
     p.swing = a[6]; p.charge = a[7]; p.dive = a[8]; p.celebrate = a[9];
-    p.rOwn = a[10]; p.bx = lerp(a[11], b[11], k); p.bz = lerp(a[12], b[12], k); p.drib = lerp(a[13], b[13], k); p.block = a[14] || 0; p.poke = a[15] || 0; p.tw = a[16] || 0;
+    p.rOwn = a[10]; p.bx = lerp(a[11], b[11], k); p.bz = lerp(a[12], b[12], k); p.drib = lerp(a[13], b[13], k); p.block = a[14] || 0; p.poke = a[15] || 0; p.tw = a[16] || 0; p.deke = dekeOf(a[17] || 0);
   });
   ball.x = lerp(A.b[0], B.b[0], k); ball.y = lerp(A.b[1], B.b[1], k); ball.z = lerp(A.b[2], B.b[2], k);
 }
@@ -1079,7 +1208,13 @@ function press(tid, code) {
     else if (ball.intended === p && !ball.owner) p.oneT = 1.2;            // střela z první: vystřelí hned po přijetí přihrávky
     else pokeCheck(p);
   }
-  if (code === 'KeyE') { input.fDown = true; input.fT = 0; }   // obranný zákrok: ťuk = vypíchnutí, podržení = napadání
+  if (code === 'KeyE') { input.fDown = true; input.fT = 0; }
+  // A/S/D s míčkem: otočka, stažení, klička (D: strana podle šipek, jinak od obránce)
+  if ((code === 'KeyA' || code === 'KeyS' || code === 'KeyD') && ball.owner === p && !input.charging) {
+    const kind = code === 'KeyA' ? 'a' : code === 'KeyS' ? 's' : 'd';
+    const lat = latOf(p, input.mv[0], input.mv[1]);
+    startDeke(p, kind, kind === 'd' && Math.abs(lat) > 0.3 ? Math.sign(lat) : 0);
+  }   // obranný zákrok: ťuk = vypíchnutí, podržení = napadání
   // Q: s míčkem přihrávka směrem, který míří šipky; bez míčku přepnutí hráče
   if (code === 'KeyQ') { if (ball.owner === p) qPass(p); else cycleSwitch(t, p); }
 }
@@ -1152,7 +1287,7 @@ function demo() {
 //  SNÍMEK STAVU PRO SÍŤ (Int16, ~0,6 kB; stejný kód kóduje na serveru a dekóduje v prohlížeči)
 // =====================================================================
 const PH = ['intro', 'faceoff', 'buly', 'live', 'goal', 'break', 'end', 'replay'];
-const HDR = 37, PF = 20;
+const HDR = 37, PF = 21;
 const keyOf = p => !p ? -1 : p.team.id === 2 ? 32 + p.home : p.team.id * 16 + p.home;
 const byKey = k => k < 0 ? null : k >= 32 ? refs[k - 32] : teams[k >> 4] && teams[k >> 4].roster[k & 15];
 const q = v => { v = Math.round(v); return v > 32767 ? 32767 : v < -32767 ? -32767 : v || 0; };
@@ -1174,7 +1309,7 @@ function encodeSnap() {
     a[i++] = q(p.celebrate * 100); a[i++] = q(((p.drib % TAU) + TAU) % TAU * 1000); a[i++] = q(p.bx * 1000); a[i++] = q(p.bz * 1000);
     a[i++] = q(p.block * 1000); a[i++] = q(p.poke * 1000); a[i++] = q((p.tw || 0) * 1000); a[i++] = q((p.throwT || 0) * 1000); a[i++] = q(Math.min(p.trackT || 0, 300) * 100);
     a[i++] = (p.subbing ? 1 : 0) | (p.shot ? (p.shot.kind === 'wrist' ? 2 : 4) : 0) | (p.oneT > 0 ? 8 : 0) | (p.throwTo ? 16 : 0);
-    a[i++] = q(p.energy * 1000);
+    a[i++] = q(p.energy * 1000); a[i++] = dekeCode(p);
   }
   return a;
 }
@@ -1190,7 +1325,7 @@ function decodeSnap(buf) {
     const k = a[i++];
     o.p.set(k, { x: a[i++] / 100, z: a[i++] / 100, f: a[i++] / 10000, vx: a[i++] / 100, vz: a[i++] / 100, swing: a[i++] / 1000, charge: a[i++] / 1000, dive: a[i++] / 1000,
       celebrate: a[i++] / 100, drib: a[i++] / 1000, bx: a[i++] / 1000, bz: a[i++] / 1000, block: a[i++] / 1000, poke: a[i++] / 1000, tw: a[i++] / 1000, throwT: a[i++] / 1000,
-      trackT: a[i++] / 100, flags: a[i++], energy: a[i++] / 1000 });
+      trackT: a[i++] / 100, flags: a[i++], energy: a[i++] / 1000, dk: a[i++] });
   }
   return o;
 }
@@ -1198,6 +1333,6 @@ function decodeSnap(buf) {
 return {
   S, ball, teams, refs, allPlayers, everyone, REC, isH, step, setupTeams, teamSpec, newMatch, demo, startFaceoff, faceoffPositions,
   endReplay, applyReplay, seatBench, rebuildLists, press, release: release_, setMove, clearInput, manualSub, shotAim, passAim, isHumanGoalie,
-  encodeSnap, decodeSnap, keyOf, byKey, trainingLabel, PH,
+  encodeSnap, decodeSnap, keyOf, byKey, trainingLabel, PH, dekeOf, startDeke,
 };
 }

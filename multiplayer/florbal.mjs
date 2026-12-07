@@ -19,7 +19,7 @@ const GRACE_MS = 30_000;          // návrat po výpadku: tým mezitím hraje AI
 const MAX_ROOMS = 40;
 const ROOM_PEOPLE = 30;           // 2 hráči + diváci
 const LENS = new Set([120, 300, 600]);
-const KEYS = new Set(['Space', 'KeyQ', 'KeyE', 'KeyR', 'KeyU']);
+const KEYS = new Set(['Space', 'KeyQ', 'KeyE', 'KeyR', 'KeyU', 'KeyA', 'KeyS', 'KeyD']);
 const NT = TEAM_DEFS.length;
 
 const clampInt = (v, lo, hi) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo; };
