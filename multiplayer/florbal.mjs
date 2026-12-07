@@ -144,6 +144,11 @@ export function attachFlorbal(io, { secret = '' } = {}) {
   nsp.on('connection', socket => {
     const user = socket.data.user;
     let count = 0, win = performance.now();
+    const flood = () => {                              // limit zpráv za sekundu (klávesy, pohyb i lobby)
+      const now = performance.now();
+      if (now - win > 1000) { win = now; count = 0; }
+      return ++count > 150;
+    };
     socket.emit('m', { t: 'hello', srv: 1 });
 
     function leaveRoom() {
@@ -171,7 +176,7 @@ export function attachFlorbal(io, { secret = '' } = {}) {
       if (!room || !room.sim || typeof code !== 'string' || !KEYS.has(code)) return;
       const i = slotOf(room, user.id);
       if (i < 0 || room.slots[i].sock !== socket) return;
-      if (++count > 150) return;
+      if (flood()) return;
       if (down) room.sim.press(i, code); else room.sim.release(i, code);
     });
     socket.on('v', (x, z, spr, ax, ay) => {            // směr pohybu ve světě (délka 0 nebo 1) + sprint + šipky pro míření
@@ -179,13 +184,12 @@ export function attachFlorbal(io, { secret = '' } = {}) {
       if (!room || !room.sim || !Number.isFinite(x) || !Number.isFinite(z)) return;
       const i = slotOf(room, user.id);
       if (i < 0 || room.slots[i].sock !== socket) return;
-      if (++count > 150) return;
+      if (flood()) return;
       room.sim.setMove(i, Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, z)), !!spr, Math.sign(+ax || 0), Math.sign(+ay || 0));
     });
     socket.on('m', msg => {
       const now = performance.now();
-      if (now - win > 1000) { win = now; count = 0; }
-      if (++count > 150 || !msg || typeof msg !== 'object' || typeof msg.t !== 'string') return;
+      if (flood() || !msg || typeof msg !== 'object' || typeof msg.t !== 'string') return;
       const t = msg.t;
       let room = rooms.get(socket.data.pin);
 

@@ -597,7 +597,8 @@ function goalieAI(g, dt) {
   g.manual = false;
   if (ball.owner === g) {
     const human = isHumanGoalie(g);
-    g.hold += dt; g.tx = s * (GOAL_X - 0.8); g.tz = 0; g.urg = 0.4;
+    if (g.down <= 0.2) g.hold += dt;                                 // chytil vleže → nejdřív vstane, pak vyhazuje
+    g.tx = s * (GOAL_X - 0.8); g.tz = 0; g.urg = 0.4;
     // AI brankář vyhodí sám; za lidský tým rozhoduje hráč (Q), po 3 s (pravidlo) vyhodí brankář sám
     if (!g.throwTo && (human ? g.hold > 3 : g.hold > 0.72)) goalieThrow(g, null);
     if (g.throwTo && g.throwT <= 0.12) {                            // míček opouští ruku ve švihu vpřed
@@ -762,9 +763,9 @@ function routeAround(p, tx, tz) {
 }
 function movePlayer(p, dt) {
   let dvx = 0, dvz = 0;
-  if (p.goalie && p.down > 0) { dvx = dvz = 0; }                         // brankář po zákroku plavmo leží a vstává
+  if (p.goalie && p.down > 0.35) { dvx = dvz = 0; }                      // brankář po zákroku plavmo leží a vstává
   else if (p.manual) { dvx = p.mvx; dvz = p.mvz; }
-  else if (p.faked > 0) { dvx = p.vx * 1.04; dvz = p.vz * 1.04; }      // nachytaný obránce: setrvačností pokračuje špatným směrem
+  else if (p.faked > 0) { const v0 = Math.hypot(p.vx, p.vz), k = v0 > 0.1 ? Math.min(v0, p.maxSpeed * 0.85) / v0 : 0; dvx = p.vx * k; dvz = p.vz * k; }   // nachytaný obránce: setrvačností pokračuje špatným směrem, ale nezrychluje
   else {
     const [wx, wz] = routeAround(p, p.tx, p.tz), dt0 = Math.hypot(p.tx - p.x, p.tz - p.z);
     const dx = wx - p.x, dz = wz - p.z, d = Math.hypot(dx, dz);
@@ -861,7 +862,7 @@ function separate() {
     a.x -= nx * pen * wa; a.z -= nz * pen * wa; b.x += nx * pen * wb; b.z += nz * pen * wb;
     const rel = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
     if (rel >= 0) continue;
-    const jn = -(1 + 0.2) * rel / (1 / ma + 1 / mb);
+    const jn = -(1 + 0.05) * rel / (1 / ma + 1 / mb);                  // těla se při střetu skoro neodrážejí (nepružný náraz)
     a.vx -= jn / ma * nx; a.vz -= jn / ma * nz; b.vx += jn / mb * nx; b.vz += jn / mb * nz;
     // tvrdý střet se soupeřem může hráči vyrazit míček (u otočky je míček chráněný tělem)
     if (S.phase === 'live' && -rel > 3.4 && a.team !== b.team && a.team.id < 2 && b.team.id < 2) {
@@ -992,7 +993,8 @@ function interactions(dt) {
       // přesná rána k tyči nebo pod břevno je těžší – brankář není bezchybný
       const p = Math.min(0.9, sk - clamp((ball.speed - 18) / 70, 0, 0.15) - d * 0.07 - (ball.y > 0.85 ? 0.06 : 0) - (Math.abs(ball.z) > 0.5 ? 0.04 : 0));
       const vsHuman = ball.last && isH(ball.last.team.id);
-      if (Math.random() < p * (vsHuman ? 0.52 + 0.36 * S.diff : 1)) save(g, s);
+      const dn = g.down > GK_RISE ? 0.45 : g.down > 0 ? 0.7 : 1;          // ležící / vstávající brankář dorážku chytá hůř
+      if (Math.random() < p * dn * (vsHuman ? 0.52 + 0.36 * S.diff : 1)) save(g, s);
     }
   }
   // blokování střel a přihrávek (aktivní blok F = široký postoj, hokejka na zemi)
@@ -1048,14 +1050,20 @@ function interactions(dt) {
   }
 }
 // druh zákroku: 0 = beton (nízko u těla), 1 = lapačka/vyrážečka nahoru, 2 = plavmo do strany (lehne si)
+// plavmo jen na nízké rány daleko od těla; jinak beton (nízko) nebo rukavice (výš) – brankář si lehá jen občas
+function saveKind(dz, h) {
+  if (h < 0.75 && (dz > 0.85 || (dz > 0.62 && h < 0.4 && Math.random() < 0.35))) return 2;
+  return h > 0.55 ? 1 : 0;
+}
+const GK_DOWN = 1.9, GK_RISE = 1.15;                                    // plavmo: ~0,75 s leží, pak ~1,15 s pomalu vstává (přes koleno)
 function goalieReact(g, kind) {
   const sd = Math.sign(ball.z - g.z || 1);
   g.dive = sd; g.svK = kind;
-  if (kind === 2) { g.vz += sd * 2.4; g.vx *= 0.3; g.down = 0.75; }      // vrhne se podél brankové čáry (ne dozadu do branky) a chvíli leží
+  if (kind === 2) { g.vz += sd * 2.4; g.vx *= 0.3; g.down = GK_DOWN; }  // vrhne se podél brankové čáry (ne dozadu do branky)
 }
 function save(g, s) {
   S.saves[g.team.id]++; sound.hit(0.5); sound.cheer(0.35);
-  { const dz = Math.abs(ball.z - g.z), h = ball.y; goalieReact(g, dz > 0.5 && h < 1.05 ? 2 : h > 0.5 ? 1 : 0); }
+  goalieReact(g, saveKind(Math.abs(ball.z - g.z), ball.y));
   // chycení do rukavice (pomalejší a střely na tělo častěji), jinak vyrážka
   const cc = (ball.speed < 17 ? 0.7 : ball.speed < 26 ? 0.45 : 0.25) * (Math.abs(ball.z - g.z) < 0.45 ? 1.2 : 0.8);
   if (Math.random() < cc) { setOwner(g); g.hold = 0; if (Math.random() < 0.5) addFeed(`🧤 ${g.name} chytil střelu`, g.team.css); return; }
@@ -1142,7 +1150,7 @@ function startFaceoff() {
 function onGoal(s) {
   if (H.net) H.net(s, ball.y, ball.z);
   { const g = teams.find(t => t.dir === -s)?.players[0];                 // překonaný brankář se po míčku aspoň natáhne
-    if (g && g.goalie && !g.down && ball.owner !== g) { const dz = Math.abs(ball.z - g.z); if (dz > 0.3) goalieReact(g, dz > 0.55 && ball.y < 1.05 ? 2 : ball.y > 0.5 ? 1 : 0); } }
+    if (g && g.goalie && !g.down && ball.owner !== g) { const dz = Math.abs(ball.z - g.z); if (dz > 0.3) goalieReact(g, saveKind(dz, ball.y)); } }
   const team = teams.find(t => t.dir === s);
   S.score[team.id]++;
   let scorer = ball.last && ball.last.team === team ? ball.last : null;
@@ -1175,7 +1183,7 @@ function endGame() {
 
 function step(dt) {
   S.time += dt;
-  for (const p of allPlayers) { p.noPick -= dt; p.stealCd -= dt; p.swing = Math.max(0, p.swing - dt * 3); p.block = Math.max(0, p.block - dt); p.blockCd -= dt; p.poke = Math.max(0, p.poke - dt); if (p.throwT > 0) p.throwT -= dt; if (p.oneT > 0 && (p.oneT -= dt) <= 0 && ball.owner !== p) p.charge = 0; p.dive *= Math.exp(-3 * dt); if (p.down > 0) p.down -= dt; p.celebrate = Math.max(0, p.celebrate - dt); p.dekeCd -= dt; p.faked = Math.max(0, p.faked - dt); if (p.deke) updateDeke(p, dt); }
+  for (const p of allPlayers) { p.noPick -= dt; p.stealCd -= dt; p.swing = Math.max(0, p.swing - dt * 3); p.block = Math.max(0, p.block - dt); p.blockCd -= dt; p.poke = Math.max(0, p.poke - dt); if (p.throwT > 0) p.throwT -= dt; if (p.oneT > 0 && (p.oneT -= dt) <= 0 && ball.owner !== p) p.charge = 0; if (p.down > 0) { p.down -= dt; if (p.svK === 2) p.dive = Math.sign(p.dive) * Math.max(0.001, p.down / GK_DOWN); } else p.dive *= Math.exp(-3 * dt); p.celebrate = Math.max(0, p.celebrate - dt); p.dekeCd -= dt; p.faked = Math.max(0, p.faked - dt); if (p.deke) updateDeke(p, dt); }
   S.phaseT -= dt;
   const playMode = S.mode === 'play';
   if (S.phase === 'intro') {
@@ -1327,7 +1335,7 @@ function press(tid, code) {
     return;
   }
   if (S.phase !== 'live') return;
-  if (code === 'KeyQ' && ball.owner && ball.owner.goalie && ball.owner.team === t) { goalieThrow(ball.owner, null); return; }
+  if (code === 'KeyQ' && ball.owner && ball.owner.goalie && ball.owner.team === t) { if (ball.owner.down <= 0.2) goalieThrow(ball.owner, null); return; }
   const p = t.ctrl; if (!p) return;
   if (code === 'Space') {
     if (ball.owner === p) { input.charging = true; input.chargeT = 0; }
