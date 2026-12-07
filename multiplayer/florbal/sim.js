@@ -194,9 +194,9 @@ function setOwner(p) {
     if (prevTeam && prevTeam !== p.team && isH(prevTeam.id)) switchToNearest(prevTeam);
   }
   if (p.oneT > 0 && !p.goalie && S.phase === 'live') {                   // z první!
-    p.oneT = 0; p.charge = 0; p.shot = null;
-    const A = shotAim(p, 0.45); shoot(p, 0.88, A.z, A.h); p.swing = 1;
-    addFeed(`💥 ${p.name} z první!`, p.team.css);
+    const wr = p.oneTC; p.oneT = 0; p.oneTC = false; p.charge = 0; p.shot = null;
+    const A = shotAim(p, wr ? 0.5 : 0.45); shoot(p, wr ? 0.74 : 0.88, A.z, A.h); p.swing = 1;   // C = rychlá zápěstím (slabší, ale bez nápřahu)
+    addFeed(wr ? `⚡ ${p.name} rychlá z první!` : `💥 ${p.name} z první!`, p.team.css);
   }
 }
 function release(p, vx, vz, vy) {
@@ -677,7 +677,7 @@ function qPass(p) {
 function humanControl(t, dt) {
   const p = t.ctrl, input = t.in; if (!p) return;
   t.aimT = (t.aimT || 0) - dt;
-  if (p.oneT > 0) p.charge = Math.min(0.65, p.charge + dt * 3);          // nápřah při čekání na přihrávku
+  if (p.oneT > 0 && !p.oneTC) p.charge = Math.min(0.65, p.charge + dt * 3);   // nápřah při čekání na přihrávku (u C bez nápřahu)
   if (ball.intended === p && !ball.owner) { p.manual = false; return; }   // adresát přihrávky si pro míček dojede sám
   if (input.space && ball.owner !== p && !input.charging && ball.owner && ball.owner.team !== p.team && Math.hypot(p.x - ball.x, p.z - ball.z) < 1.4) pokeCheck(p);
   const gk = ball.owner && ball.owner.goalie && isHumanGoalie(ball.owner) ? ball.owner : null;
@@ -1045,28 +1045,45 @@ function interactions(dt) {
     }
     for (const t of teams) { // brankář sebere pomalý míček v brankovišti
       const g = t.players[0], s = -t.dir, lx = s * ball.x - GOAL_X;
-      if (g.noPick <= 0 && lx > -4 && lx < 0 && Math.abs(ball.z) < 2.5 && ball.speed < 6 && Math.hypot(ball.x - g.x, ball.z - g.z) < 0.8) { setOwner(g); return; }
+      if (g.noPick <= 0 && lx > -4 && lx < 0 && Math.abs(ball.z) < 2.5 && ball.speed < 6 && Math.hypot(ball.x - g.x, ball.z - g.z) < 0.8) {
+        // soupeř blízko → brankář míček zalehne na břiše (pozice 17)
+        if (!g.down && allPlayers.some(o => o.team !== t && !o.goalie && Math.hypot(o.x - ball.x, o.z - ball.z) < 3.5) && Math.random() < 0.6) { g.svK = 10; g.dive = Math.sign(ball.z - g.z || 1); g.down = 1.0; g.vx = g.vz = 0; }
+        setOwner(g); return;
+      }
     }
   }
 }
-// druh zákroku: 0 = beton (nízko u těla), 1 = lapačka/vyrážečka nahoru, 2 = plavmo do strany (lehne si)
-// plavmo jen na nízké rány daleko od těla; jinak beton (nízko) nebo rukavice (výš) – brankář si lehá jen občas
-function saveKind(dz, h) {
-  if (h < 0.75 && (dz > 0.85 || (dz > 0.62 && h < 0.4 && Math.random() < 0.35))) return 2;
-  return h > 0.55 ? 1 : 0;
+// druh zákroku (podle 20 brankářských pozic): 0 = beton/tělo, 1 = lapačka, 2 = leh na bok (plavmo), 3 = skluz, 4 = výpad,
+// 5 = blok u tyče, 6 = rozštěp, 7 = sedící blok, 8 = ruce nahoře, 9 = krytí spodního rohu, 10 = leh na břiše (zalehnutí)
+// plavmo jen na nízké rány daleko od těla – brankář si lehá jen občas
+function saveKind(dz, h, bz = 0, sp = 15) {
+  const r = Math.random();
+  if (h > 0.72 && dz < 0.4) return 8;                                   // vysoko nad hlavou
+  if (h > 0.55) return dz > 0.45 ? 4 : 1;                               // vysoko do strany výpad, jinak rukavice
+  if (h < 0.75 && (dz > 0.85 || (dz > 0.62 && h < 0.4 && r < 0.35))) return 2;
+  if (Math.abs(bz) > 0.55 && dz > 0.3 && r < 0.45) return 5;             // u tyče
+  if (dz > 0.55) return r < 0.5 ? 3 : r < 0.8 ? 9 : 6;
+  if (dz > 0.3) return r < 0.6 ? 3 : 6;
+  return h < 0.25 && sp > 18 && r < 0.3 ? 7 : 0;
 }
 const GK_DOWN = 1.9, GK_RISE = 1.15;                                    // plavmo: ~0,75 s leží, pak ~1,15 s pomalu vstává (přes koleno)
 function goalieReact(g, kind) {
   const sd = Math.sign(ball.z - g.z || 1);
   g.dive = sd; g.svK = kind;
-  if (kind === 2) { g.vz += sd * 2.4; g.vx *= 0.3; g.down = GK_DOWN; }  // vrhne se podél brankové čáry (ne dozadu do branky)
+  if (kind === 2) {                                                     // plavmo: podél brankové čáry, ne dopředu z branky
+    const s = -g.team.dir, out = GOAL_X - s * g.x;                      // jak daleko před brankovou čarou je
+    g.vz = g.vz * 0.4 + sd * 1.7; g.vx = s * clamp((out - 0.55) * 1.6, 0, 1.0); g.down = GK_DOWN;
+  } else if (kind === 3 || kind === 9) g.vz = g.vz * 0.5 + sd * 0.9;   // skluz: kousek do strany po kolenou
 }
 function save(g, s) {
   S.saves[g.team.id]++; sound.hit(0.5); sound.cheer(0.35);
-  goalieReact(g, saveKind(Math.abs(ball.z - g.z), ball.y));
+  goalieReact(g, saveKind(Math.abs(ball.z - g.z), ball.y, ball.z, ball.speed));
   // chycení do rukavice (pomalejší a střely na tělo častěji), jinak vyrážka
   const cc = (ball.speed < 17 ? 0.7 : ball.speed < 26 ? 0.45 : 0.25) * (Math.abs(ball.z - g.z) < 0.45 ? 1.2 : 0.8);
-  if (Math.random() < cc) { setOwner(g); g.hold = 0; if (Math.random() < 0.5) addFeed(`🧤 ${g.name} chytil střelu`, g.team.css); return; }
+  if (Math.random() < cc) {
+    // nízký míček chycený u těla a soupeř dobíhá → brankář ho zalehne na břiše (pozice 17)
+    if ((ball.y || 0) < 0.3 && Math.abs(ball.z - g.z) < 0.5 && Math.random() < 0.35 && allPlayers.some(o => o.team !== g.team && !o.goalie && Math.hypot(o.x - g.x, o.z - g.z) < 4.5)) { g.svK = 10; g.dive = Math.sign(ball.z - g.z || 1); g.down = 1.0; g.vx = g.vz = 0; }
+    setOwner(g); g.hold = 0; if (Math.random() < 0.5) addFeed(`🧤 ${g.name} chytil střelu`, g.team.css); return; }
   ball.vx = -s * Math.abs(ball.vx) * rand(0.2, 0.45); ball.vz = ball.vz * 0.4 + rand(-4, 4); ball.vy = rand(0.5, 3);
   ball.intended = null; ball.checked.clear(); ball.checked.add(g);
   if (Math.random() < 0.25) addFeed(`Zákrok! ${g.name} (${g.team.short})`, g.team.css);
@@ -1150,7 +1167,7 @@ function startFaceoff() {
 function onGoal(s) {
   if (H.net) H.net(s, ball.y, ball.z);
   { const g = teams.find(t => t.dir === -s)?.players[0];                 // překonaný brankář se po míčku aspoň natáhne
-    if (g && g.goalie && !g.down && ball.owner !== g) { const dz = Math.abs(ball.z - g.z); if (dz > 0.3) goalieReact(g, saveKind(dz, ball.y)); } }
+    if (g && g.goalie && !g.down && ball.owner !== g) { const dz = Math.abs(ball.z - g.z); if (dz > 0.3) goalieReact(g, saveKind(dz, ball.y, ball.z, ball.speed)); } }
   const team = teams.find(t => t.dir === s);
   S.score[team.id]++;
   let scorer = ball.last && ball.last.team === team ? ball.last : null;
@@ -1183,7 +1200,7 @@ function endGame() {
 
 function step(dt) {
   S.time += dt;
-  for (const p of allPlayers) { p.noPick -= dt; p.stealCd -= dt; p.swing = Math.max(0, p.swing - dt * 3); p.block = Math.max(0, p.block - dt); p.blockCd -= dt; p.poke = Math.max(0, p.poke - dt); if (p.throwT > 0) p.throwT -= dt; if (p.oneT > 0 && (p.oneT -= dt) <= 0 && ball.owner !== p) p.charge = 0; if (p.down > 0) { p.down -= dt; if (p.svK === 2) p.dive = Math.sign(p.dive) * Math.max(0.001, p.down / GK_DOWN); } else p.dive *= Math.exp(-3 * dt); p.celebrate = Math.max(0, p.celebrate - dt); p.dekeCd -= dt; p.faked = Math.max(0, p.faked - dt); if (p.deke) updateDeke(p, dt); }
+  for (const p of allPlayers) { p.noPick -= dt; p.stealCd -= dt; p.swing = Math.max(0, p.swing - dt * 3); p.block = Math.max(0, p.block - dt); p.blockCd -= dt; p.poke = Math.max(0, p.poke - dt); if (p.throwT > 0) p.throwT -= dt; if (p.oneT > 0 && (p.oneT -= dt) <= 0 && ball.owner !== p) p.charge = 0; if (p.down > 0) p.down -= dt; if (p.svK === 2 && p.down > 0) p.dive = Math.sign(p.dive) * Math.max(0.001, p.down / GK_DOWN); else p.dive *= Math.exp(-3 * dt); p.celebrate = Math.max(0, p.celebrate - dt); p.dekeCd -= dt; p.faked = Math.max(0, p.faked - dt); if (p.deke) updateDeke(p, dt); }
   S.phaseT -= dt;
   const playMode = S.mode === 'play';
   if (S.phase === 'intro') {
@@ -1343,11 +1360,12 @@ function press(tid, code) {
   const p = t.ctrl; if (!p) return;
   if (code === 'Space') {
     if (ball.owner === p) { input.charging = true; input.chargeT = 0; }
-    else if (ball.intended === p && !ball.owner) p.oneT = 1.2;            // střela z první: vystřelí hned po přijetí přihrávky
+    else if (ball.intended === p && !ball.owner) { p.oneT = 1.2; p.oneTC = false; }   // střela z první: vystřelí hned po přijetí přihrávky
     else pokeCheck(p);
   }
   if (code === 'KeyE') { input.fDown = true; input.fT = 0; }
   // C: rychlá střela zápěstím – bez nápřahu, míček jen krátce stáhne a hned vystřelí
+  if (code === 'KeyC' && ball.intended === p && !ball.owner) { p.oneT = 1.2; p.oneTC = true; }   // C před přijetím: rychlá střela z první
   if (code === 'KeyC' && ball.owner === p && !input.charging && !p.shot) {
     const A = shotAim(p, 0.5);
     startShot(p, 0.8, A.z, A.h, 0.09, 'wrist'); p.shot.down = 0.09; p.shot.human = true;
