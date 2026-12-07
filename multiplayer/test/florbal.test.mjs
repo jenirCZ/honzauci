@@ -102,7 +102,7 @@ test('florbal: zápas 1 na 1, 28 diváků, vstupy, výpadek a návrat, podepsan�
   } finally { for (const c of all) c.sock.close(); mpx.close(); mpx.http.close(); }
 });
 
-test('florbal: kličky A/S/D – lidský hráč s míčkem, stav kličky ve snímku', () => {
+test('florbal: kličky A/S/D/W – lidský hráč s míčkem, stav kličky ve snímku', () => {
   const sim = createSim({ noReplay: true });
   sim.setupTeams(0, 1); sim.newMatch({ humans: [0], len: 300, diff: 0.92 });
   let p = null;
@@ -125,7 +125,7 @@ test('florbal: kličky A/S/D – lidský hráč s míčkem, stav kličky ve sní
   sim.press(0, 'KeyA');   // cooldown nebo ztráta míčku – nesmí spadnout
 });
 
-test('florbal: prostrčení (S) – míček projede obránci, útočník ho oběhne a sebere', () => {
+test('florbal: prostrčení (W) – míček projede obránci, útočník ho oběhne a sebere', () => {
   let won = 0, sent = 0, started = 0;
   for (let n = 0; n < 40; n++) {
     const sim = createSim({ noReplay: true });
@@ -136,8 +136,8 @@ test('florbal: prostrčení (S) – míček projede obránci, útočník ho obě
     d.x = 2.6 * dir; d.z = 0.1; d.vx = -1.5 * dir; d.vz = 0; d.f = Math.atan2(-dir, 0);
     sim.ball.owner = p; sim.ball.last = p; A.ctrl = p; p.dekeCd = 0; d.noPick = 0;
     sim.setMove(0, dir, 0, false); sim.step(1 / 120);
-    sim.press(0, 'KeyS');
-    if (p.deke?.kind !== 's') continue;                 // míček mezitím vypíchnut / klička na cooldownu
+    sim.press(0, 'KeyW');
+    if (p.deke?.kind !== 'n') continue;                 // míček mezitím vypíchnut / klička na cooldownu
     started++;
     let loose = false;
     for (let i = 0; i < 240; i++) { sim.step(1 / 120); if (!sim.ball.owner) loose = true; }
@@ -148,4 +148,23 @@ test('florbal: prostrčení (S) – míček projede obránci, útočník ho obě
   assert.ok(started > 34, `prostrčení se spustilo ${started}/40`);
   assert.ok(sent > 30, `míček opustí čepel ${sent}/40`);
   assert.ok(won > 22 && won < 40, `úspěšnost prostrčení ${won}/40`);
+});
+
+test('florbal: široký dribling (S) – míček jde daleko vlevo i vpravo a zůstává hráči', () => {
+  const sim = createSim({ noReplay: true });
+  sim.setupTeams(0, 1); sim.newMatch({ humans: [0], len: 300, diff: 1, training: { att: 1, def: 0 } });
+  for (let i = 0; i < 120 * 6 && sim.S.phase !== 'live'; i++) sim.step(1 / 120);
+  const A = sim.teams[0], p = A.players.find(q => !q.goalie);
+  p.x = -6 * A.dir; p.z = 0; p.vx = 3 * A.dir; p.vz = 0; p.f = Math.atan2(A.dir, 0);
+  sim.ball.owner = p; sim.ball.last = p; A.ctrl = p; p.dekeCd = 0;
+  sim.setMove(0, A.dir, 0, false); sim.step(1 / 120);
+  sim.press(0, 'KeyS');
+  assert.equal(p.deke?.kind, 'w');
+  const v = sim.decodeSnap(sim.encodeSnap()).p.get(sim.keyOf(p)).dk;
+  assert.equal(Math.floor(Math.abs(v) / 1000), 4, 'druh kličky ve snímku');
+  let lo = 9, hi = -9;
+  for (let i = 0; i < 160; i++) { sim.step(1 / 120); if (p.deke) { lo = Math.min(lo, p.bx); hi = Math.max(hi, p.bx); } }
+  assert.ok(hi - lo > 0.9, `šířka driblingu ${(hi - lo).toFixed(2)} m`);
+  assert.equal(sim.ball.owner, p, 'míček zůstal hráči');
+  assert.equal(p.deke, null, 'dribling skončil');
 });
