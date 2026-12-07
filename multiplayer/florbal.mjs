@@ -19,7 +19,7 @@ const GRACE_MS = 30_000;          // návrat po výpadku: tým mezitím hraje AI
 const MAX_ROOMS = 40;
 const ROOM_PEOPLE = 30;           // 2 hráči + diváci
 const LENS = new Set([120, 300, 600]);
-const KEYS = new Set(['Space', 'KeyQ', 'KeyE', 'KeyR', 'KeyU', 'KeyA', 'KeyS', 'KeyD', 'KeyW']);
+const KEYS = new Set(['Space', 'KeyQ', 'KeyE', 'KeyR', 'KeyU', 'KeyA', 'KeyS', 'KeyD', 'KeyW', 'KeyC']);
 const NT = TEAM_DEFS.length;
 
 const clampInt = (v, lo, hi) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo; };
@@ -118,7 +118,8 @@ export function attachFlorbal(io, { secret = '' } = {}) {
     const players = room.slots.map((s, i) => s && { team: i, uid: s.uid, nick: s.nick }).filter(Boolean);
     const save = signPayload(secret, 'fres', {
       id: randomBytes(8).toString('hex'), pin: room.pin, home: room.set.home, away: room.set.away, len: room.set.len,
-      teams: teams.map(t => t.short), score: S.score.slice(), shots: S.shots.slice(), ot: S.period > 3 ? 1 : 0, players,
+      teams: teams.map(t => t.short), score: S.score.slice(), shots: S.shots.slice(), saves: S.saves.slice(), poss: S.poss.map(Math.round), ot: S.period > 3 ? 1 : 0, players,
+      goals: S.log.slice(0, 40).map(l => [l.team.id, String(l.text).slice(0, 80)]),
       duration: Math.round((Date.now() - room.started) / 1000), e: Math.floor(Date.now() / 1000) + 6 * 3600,
     });
     broadcast(room, { t: 'end', score: S.score, shots: S.shots, saves: S.saves, poss: S.poss.map(Math.round), period: S.period, log: logOut(room), save });
@@ -173,13 +174,13 @@ export function attachFlorbal(io, { secret = '' } = {}) {
       if (++count > 150) return;
       if (down) room.sim.press(i, code); else room.sim.release(i, code);
     });
-    socket.on('v', (x, z, spr) => {                    // směr pohybu ve světě (délka 0 nebo 1) + sprint
+    socket.on('v', (x, z, spr, ax, ay) => {            // směr pohybu ve světě (délka 0 nebo 1) + sprint + šipky pro míření
       const room = rooms.get(socket.data.pin);
       if (!room || !room.sim || !Number.isFinite(x) || !Number.isFinite(z)) return;
       const i = slotOf(room, user.id);
       if (i < 0 || room.slots[i].sock !== socket) return;
       if (++count > 150) return;
-      room.sim.setMove(i, Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, z)), !!spr);
+      room.sim.setMove(i, Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, z)), !!spr, Math.sign(+ax || 0), Math.sign(+ay || 0));
     });
     socket.on('m', msg => {
       const now = performance.now();

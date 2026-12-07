@@ -168,3 +168,22 @@ test('florbal: široký dribling (S) – míček jde daleko vlevo i vpravo a zů
   assert.equal(sim.ball.owner, p, 'míček zůstal hráči');
   assert.equal(p.deke, null, 'dribling skončil');
 });
+
+test('florbal: míření šipkami a rychlá střela (C), zákrok brankáře ve snímku', () => {
+  const sim = createSim({ noReplay: true });
+  sim.setupTeams(0, 1); sim.newMatch({ humans: [0], len: 300, diff: 1, training: { att: 1, def: 0 } });
+  for (let i = 0; i < 120 * 6 && sim.S.phase !== 'live'; i++) sim.step(1 / 120);
+  const A = sim.teams[0], p = A.ctrl, dir = A.dir;
+  p.x = dir * 9; p.z = 0; p.vx = p.vz = 0; p.f = Math.atan2(dir, 0); sim.ball.owner = p;
+  sim.setMove(0, 0, 0, false, -1, 1); sim.step(1 / 120);
+  sim.press(0, 'KeyC');
+  assert.equal(p.shot?.kind, 'wrist');
+  assert.ok(Math.abs(p.shot.aimZ) > 0.5 && p.shot.aimH > 0.9, 'horní roh');
+  assert.equal(Math.sign(p.shot.aimZ), -dir, 'levá tyč z pohledu střelce');
+  sim.setMove(0, 0, 0, false, 0, 0); sim.step(1 / 120);
+  assert.ok(p.shot.aimH < 0.1, 'bez šipek mezi nohy');
+  const g = sim.teams[1].players[0]; g.dive = -0.5; g.svK = 2;
+  const v = sim.decodeSnap(sim.encodeSnap()).p.get(sim.keyOf(g)).dive;
+  const [d, k] = sim.diveOf(v);
+  assert.equal(k, 2); assert.ok(Math.abs(d + 0.5) < 0.01);
+});
