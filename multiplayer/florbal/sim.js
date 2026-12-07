@@ -622,6 +622,12 @@ function goalieAI(g, dt) {
     if (t > 0 && t < 1.3) {
       g.trackT = (g.trackT || 0) + dt;
       if (g.trackT > 0.1 + 0.08 / (0.8 + 0.2 * g.skill)) { g.tz = clamp(ball.z + ball.vz * t, -0.95, 0.95); g.tx = s * (GOAL_X - 0.6); g.urg = 1.8; }
+      // těsně před doletem (≈0,2 s) brankář zákrok už předvídá: noha / ruka jde k míčku dřív, než ho míček trefí
+      const tg = Math.max(0, t - Math.abs(gx - g.x) / Math.abs(ball.vx)), zl = ball.z + ball.vz * t;
+      if (tg < 0.2 && !g.down && Math.abs(S.time - (g.preT ?? -9)) > 0.6 && Math.abs(zl) < GHW + 0.15) {
+        const hy = Math.max(0, ball.y + ball.vy * tg - 4.9 * tg * tg), dz = Math.abs(ball.z + ball.vz * tg - g.z);
+        if (dz > 0.25 || hy > 0.55) { const k = saveKind(dz, hy, zl, ball.speed); goalieReact(g, k === 2 ? 3 : k); g.preT = S.time; }   // předem jen skluz, plavmo až při zákroku (jinak by přestal sledovat míček)
+      }
     }
   } else g.trackT = 0;
 }
@@ -993,7 +999,7 @@ function interactions(dt) {
       // přesná rána k tyči nebo pod břevno je těžší – brankář není bezchybný
       const p = Math.min(0.9, sk - clamp((ball.speed - 18) / 70, 0, 0.15) - d * 0.07 - (ball.y > 0.85 ? 0.06 : 0) - (Math.abs(ball.z) > 0.5 ? 0.04 : 0));
       const vsHuman = ball.last && isH(ball.last.team.id);
-      const dn = g.down > GK_RISE ? 0.45 : g.down > 0 ? 0.7 : 1;          // ležící / vstávající brankář dorážku chytá hůř
+      const dn = Math.abs(S.time - (g.preT ?? -9)) < 0.5 ? 1 : g.down > GK_RISE ? 0.45 : g.down > 0 ? 0.7 : 1;   // ležící / vstávající brankář dorážku chytá hůř (zákrok na tuto střelu ne)
       if (Math.random() < p * dn * (vsHuman ? 0.52 + 0.36 * S.diff : 1)) save(g, s);
     }
   }
@@ -1061,10 +1067,15 @@ function saveKind(dz, h, bz = 0, sp = 15) {
   if (h > 0.72 && dz < 0.4) return 8;                                   // vysoko nad hlavou
   if (h > 0.55) return dz > 0.45 ? 4 : 1;                               // vysoko do strany výpad, jinak rukavice
   if (h < 0.75 && (dz > 0.85 || (dz > 0.62 && h < 0.4 && r < 0.35))) return 2;
-  if (Math.abs(bz) > 0.55 && dz > 0.3 && r < 0.45) return 5;             // u tyče
-  if (dz > 0.55) return r < 0.5 ? 3 : r < 0.8 ? 9 : 6;
+  if (h < 0.35) {                                                       // po zemi: noha (beton) jde k míčku, ne ruka nahoru
+    if (dz > 0.5) return r < 0.5 ? 3 : r < 0.8 ? 9 : 6;                 // k tyči: skluz / krytí spodního rohu / rozštěp
+    if (dz > 0.25) return r < 0.65 ? 3 : 6;
+    return h < 0.25 && sp > 18 && r < 0.3 ? 7 : 0;                      // přímo na tělo: sedící blok nebo beton
+  }
+  if (Math.abs(bz) > 0.55 && dz > 0.3 && r < 0.45) return 5;            // polovysoko u tyče: blok u tyče
+  if (dz > 0.55) return r < 0.6 ? 3 : 6;
   if (dz > 0.3) return r < 0.6 ? 3 : 6;
-  return h < 0.25 && sp > 18 && r < 0.3 ? 7 : 0;
+  return 0;
 }
 const GK_DOWN = 1.9, GK_RISE = 1.15;                                    // plavmo: ~0,75 s leží, pak ~1,15 s pomalu vstává (přes koleno)
 function goalieReact(g, kind) {
@@ -1073,11 +1084,11 @@ function goalieReact(g, kind) {
   if (kind === 2) {                                                     // plavmo: podél brankové čáry, ne dopředu z branky
     const s = -g.team.dir, out = GOAL_X - s * g.x;                      // jak daleko před brankovou čarou je
     g.vz = g.vz * 0.4 + sd * 1.7; g.vx = s * clamp((out - 0.55) * 1.6, 0, 1.0); g.down = GK_DOWN;
-  } else if (kind === 3 || kind === 9) g.vz = g.vz * 0.5 + sd * 0.9;   // skluz: kousek do strany po kolenou
+  }
 }
 function save(g, s) {
   S.saves[g.team.id]++; sound.hit(0.5); sound.cheer(0.35);
-  goalieReact(g, saveKind(Math.abs(ball.z - g.z), ball.y, ball.z, ball.speed));
+  if (Math.abs(S.time - (g.preT ?? -9)) > 0.5) goalieReact(g, saveKind(Math.abs(ball.z - g.z), ball.y, ball.z, ball.speed));
   // chycení do rukavice (pomalejší a střely na tělo častěji), jinak vyrážka
   const cc = (ball.speed < 17 ? 0.7 : ball.speed < 26 ? 0.45 : 0.25) * (Math.abs(ball.z - g.z) < 0.45 ? 1.2 : 0.8);
   if (Math.random() < cc) {
@@ -1167,7 +1178,7 @@ function startFaceoff() {
 function onGoal(s) {
   if (H.net) H.net(s, ball.y, ball.z);
   { const g = teams.find(t => t.dir === -s)?.players[0];                 // překonaný brankář se po míčku aspoň natáhne
-    if (g && g.goalie && !g.down && ball.owner !== g) { const dz = Math.abs(ball.z - g.z); if (dz > 0.3) goalieReact(g, saveKind(dz, ball.y, ball.z, ball.speed)); } }
+    if (g && g.goalie && !g.down && ball.owner !== g && Math.abs(S.time - (g.preT ?? -9)) > 0.5) { const dz = Math.abs(ball.z - g.z); if (dz > 0.3) goalieReact(g, saveKind(dz, ball.y, ball.z, ball.speed)); } }
   const team = teams.find(t => t.dir === s);
   S.score[team.id]++;
   let scorer = ball.last && ball.last.team === team ? ball.last : null;
