@@ -60,3 +60,21 @@ Ostatní hry a události `room:*` ve výchozím jmenném prostoru se nemění.
   Hráčům ve stejné oblasti posílá jen změny ~15× za s; celý stav posílá každé 2 s.
 - Po výpadku zůstane panáček 10 s stát. Při nedostupnosti serveru hra přejde na dotazování PHP.
 - Test: `npm test` (`test/zima.test.mjs` – 30 hráčů, rychlost, oblasti, návrat po výpadku).
+
+## Florbal 3D (jmenný prostor `/florbal`)
+
+Hra Florbal 3D (web na Webzdarma, `https://honzauci.cz/HTML-aplikace/Florbal/`) používá tento server pro online zápas 1 na 1.
+Ostatní hry a jmenné prostory se nemění.
+
+- **Jediný zdroj živého stavu:** celý zápas (pohyb hráčů, AI spoluhráčů, míček, zákroky, góly, čas, střídání) počítá server
+  souborem `florbal/sim.js` – je to stejný soubor jako `sim.js` ve hře (při změně pravidel ho zkopíruj). Každá místnost má vlastní instanci.
+- **Přihlášení:** `api.php?a=mptoken` ve složce hry vydá token druhu `ftok` platný 10 minut (přezdívka, bez účtu), podepsaný `BUM_SECRET`.
+- **Vstup:** prohlížeč posílá jen klávesy (`k`: Space, Q, E, R, U) a směr pohybu ve světě (`v`: x, z, sprint) – jen při změně.
+  Neznámé klávesy a nečíselné hodnoty server zahodí.
+- **Stav:** binární snímek (Int16, ~0,6 kB) 20× za sekundu, nezměněný stav nejvýš 1× za s; události (zvuky, nápisy, góly) zvlášť.
+  Prohlížeč vykresluje ostatní hráče 110 ms v minulosti s prolínáním, vlastního hráče podle nejnovějšího snímku.
+  Naměřeno: asi 12,7 kB/s na klienta, 30 klientů ≈ 380 kB/s; výpočet zápasu ~0,1 % jádra na místnost.
+- **Výsledek:** server podepíše výsledek (druh `fres`), prohlížeč ho předá `api.php?a=result`, které ho ověří a uloží jen jednou.
+- **Místnost:** 2 hráči (domácí, hosté) + diváci, nejvýš 30 lidí; PIN má 4 číslice. Prázdný tým hraje AI.
+  Výpadek do 30 s = návrat do zápasu (mezitím za tým hraje AI), obnovení stránky vrátí hráče do místnosti.
+- Testy: `npm test` (`test/florbal.test.mjs`: 2 hráči a 28 diváků, WebSocket i polling, vstupy, výpadek a návrat, podpis výsledku, objem dat).

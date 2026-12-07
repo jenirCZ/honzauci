@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { io as connect } from 'socket.io-client';
+import { createMultiplayer } from '../server.mjs';
+import { signPayload, verifyPayload } from '../bum.mjs';
+import { createSim } from '../florbal/sim.js';
+
+const SECRET = 'test-secret-0123456789abcdef0123456789abcdef';
+const ORIGIN = 'https://honzauci.cz';
+const ftok = (u, n, kind = 'ftok', ttl = 600) => signPayload(SECRET, kind, { u, n, e: Math.floor(Date.now() / 1000) + ttl });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, ms = 4000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = fn(); if (v) return v; await wait(20); } throw new Error('timeout'); };
+const decoder = createSim({ noReplay: true });
+
+async function start() {
+  const mpx = createMultiplayer({ origins: [ORIGIN], bumSecret: SECRET });
+  await new Promise(r => mpx.http.listen(0, '127.0.0.1', r));
+  return { mpx, url: `http://127.0.0.1:${mpx.http.address().port}` };
+}
+function client(url, tok, { transports = ['websocket'] } = {}) {
+  const sock = connect(url + '/florbal', { auth: { token: tok }, transports, forceNew: true, reconnection: false, extraHeaders: { origin: ORIGIN } });
+  const box = { sock, msgs: [], snaps: [], bytes: 0 };
+  sock.on('m', m => { box.msgs.push(m); box.bytes += Buffer.byteLength(JSON.stringify(m)); });
+  sock.on('s', (n, buf) => { box.snaps.push([n, buf]); box.bytes += buf.byteLength; });
+  box.ready = new Promise((ok, ko) => { sock.once('connect', ok); sock.once('connect_error', ko); });
+  box.last = t => [...box.msgs].reverse().find(m => m.t === t);
+  box.snap = () => box.snaps.length ? decoder.decodeSnap(new Uint8Array(box.snaps.at(-1)[1])) : null;
+  return box;
+}
+
+test('florbal: přihlášení jen platným tokenem florbalu', async () => {
+  const { mpx, url } = await start();
+  try {
+    await assert.rejects(client(url, 'xxx.yyy').ready, /auth/);
+    await assert.rejects(client(url, ftok('u1', 'A', 'tok')).ready, /auth/);          // token Bum Arény nestačí
+    await assert.rejects(client(url, ftok('u1', 'A', 'ftok', -5)).ready, /auth/);    // prošlý
+    const ok = client(url, ftok('u1', 'Anna')); await ok.ready; ok.sock.close();
+  } finally { mpx.close(); mpx.http.close(); }
+});
+
+test('florbal: zápas 1 na 1, 28 diváků, vstupy, výpadek a návrat, podepsaný výsledek', { timeout: 60000 }, async () => {
+  const { mpx, url } = await start();
+  const all = [];
+  try {
+    const A = client(url, ftok('ua', 'Anna')), B = client(url, ftok('ub', 'Bob', 'ftok'), { transports: ['polling'] });
+    all.push(A, B);
+    await Promise.all([A.ready, B.ready]);
+    A.sock.emit('m', { t: 'create', set: { home: 0, away: 2, len: 120 } });
+    const lobby = await until(() => A.last('lobby'));
+    assert.match(lobby.pin, /^\d{4}$/);
+    B.sock.emit('m', { t: 'join', pin: lobby.pin });
+    await until(() => { const v = B.last('lobby'); return v && v.slots[1] && v.slots[1].nick === 'Bob'; });
+    B.sock.emit('m', { t: 'start' });                                           // jen zakladatel smí spustit
+    await wait(150);
+    assert.equal(A.last('lobby').state, 'lobby');
+    for (let k = 0; k < 28; k++) { const w = client(url, ftok('w' + k, 'Divák ' + k)); all.push(w); }
+    await Promise.all(all.slice(2).map(w => w.ready));
+    for (const w of all.slice(2)) w.sock.emit('m', { t: 'join', pin: lobby.pin });
+    await until(() => A.last('lobby').watch.length === 28);
+    A.sock.emit('m', { t: 'start' });
+    const st = await until(() => B.last('start'));
+    assert.equal(st.you, 1);
+    assert.equal(st.specs.length, 2);
+    await until(() => all.slice(2).every(w => w.last('start') && w.last('start').you === -1));
+    await until(() => B.snaps.length > 10);
+    // snímek dekóduje stejný sim.js jako prohlížeč
+    const s0 = B.snap();
+    assert.ok(['intro', 'faceoff', 'buly', 'live'].includes(s0.phase));
+    assert.equal(s0.p.size, 14);                                                // 12 hráčů + 2 rozhodčí
+    // vstup: Bob drží šipku – jeho ovládaný hráč se rozběhne
+    const room = mpx.florbal.rooms.get(lobby.pin);
+    room.sim.S.phase = 'live'; room.sim.S.phaseT = 0;
+    const me = room.sim.teams[1].ctrl;
+    assert.ok(me, 'Bob má ovládaného hráče');
+    const x0 = me.x;
+    for (let k = 0; k < 10; k++) { B.sock.emit('v', 1, 0, true); await wait(50); }
+    assert.ok(me.manual && me.x - x0 > 1, `hráč se pohnul o ${me.x - x0}`);
+    B.sock.emit('k', 'KeyE', true); B.sock.emit('k', 'Bad', true);              // neznámá klávesa se zahodí
+    await wait(50);
+    assert.equal(room.sim.teams[1].in.fDown, true);
+    // výpadek: za Boba hraje AI, po návratu znovu on
+    B.sock.close();
+    await until(() => !room.sim.teams[1].human);
+    const B2 = client(url, ftok('ub', 'Bob')); all.push(B2); await B2.ready;
+    B2.sock.emit('m', { t: 'join', pin: lobby.pin });
+    const st2 = await until(() => B2.last('start'));
+    assert.equal(st2.you, 1);
+    assert.ok(room.sim.teams[1].human);
+    // datový tok na diváka
+    const W = all[5], b0 = W.bytes; await wait(2000);
+    const rate = (W.bytes - b0) / 2;
+    assert.ok(rate < 20000, `divák dostává ${rate} B/s`);
+    // konec zápasu → podepsaný výsledek
+    room.sim.S.period = 3; room.sim.S.clock = 0.05; room.sim.S.score = [2, 1]; room.sim.S.phase = 'live';
+    const end = await until(() => A.last('end'), 6000);
+    assert.deepEqual(end.score, [2, 1]);
+    const res = verifyPayload(SECRET, 'fres', end.save);
+    assert.ok(res && res.players.length === 2 && res.pin === lobby.pin);
+    assert.equal(verifyPayload(SECRET, 'res', end.save), null);                 // jiný druh podpisu neprojde
+    await until(() => A.last('lobby').state === 'lobby');
+    console.log(`florbal: ${rate.toFixed(0)} B/s na diváka, snímek ${B2.snaps.at(-1)[1].byteLength} B`);
+  } finally { for (const c of all) c.sock.close(); mpx.close(); mpx.http.close(); }
+});
