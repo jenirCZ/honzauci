@@ -171,3 +171,14 @@ test('bum: objem dat při živé hře (1 hráč + 3 boti + 29 diváků)', async 
     assert.ok(avg < 15 * 1024);
   } finally { for (const c of all) c.sock.close(); mpx.close(); }
 });
+
+test('bomber: adresa /bomber přesměruje na hru na Webzdarma', async () => {
+  const { mpx, url } = await start();
+  try {
+    for (const path of ['/bomber', '/Bomber/', '/bum']) {
+      const r = await fetch(url + path, { redirect: 'manual' });
+      assert.equal(r.status, 302);
+      assert.equal(r.headers.get('location'), 'https://fyzikasliskou.chytrak.cz/HTML-aplikace/Bomber/');
+    }
+  } finally { mpx.close(); }
+});

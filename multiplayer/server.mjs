@@ -62,6 +62,9 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
     if (allowsOrigin(origin, host)) res.set('Access-Control-Allow-Origin', origin);
     res.vary('Origin').set('Cache-Control', 'no-store').json({ ok: true, protocol: 1 });
   });
+  // Bomber (dříve Bum Aréna): hra sama běží na Webzdarma, tady jen přesměrování na ni
+  const BOMBER_URL = 'https://fyzikasliskou.chytrak.cz/HTML-aplikace/Bomber/';
+  app.get(['/bomber', '/bomber/', '/Bomber', '/Bomber/', '/bum', '/bum/'], (req, res) => res.redirect(302, BOMBER_URL));
   app.use(express.static(HERE));
 
   function detach(socket) {
