@@ -1251,6 +1251,10 @@ function step(dt) {
   if (S.phase !== 'faceoff' && S.phase !== 'buly') for (const p of allPlayers) movePlayer(p, dt);
   separate();
   if (S.phase !== 'faceoff' && S.phase !== 'buly') { refsAI(); for (const r of refs) movePlayer(r, dt); }
+  else for (const r of refs) {                                             // při buly rozhodčí stojí (bez zbytkové rychlosti) a dívá se k vhazování
+    r.vx *= Math.exp(-12 * dt); r.vz *= Math.exp(-12 * dt); if (Math.hypot(r.vx, r.vz) < 0.05) r.vx = r.vz = 0;
+    r.f += angDiff(r.f, Math.atan2(ball.x - r.x, ball.z - r.z)) * (1 - Math.exp(-4 * dt));
+  }
   stepBall(dt);
   if (playMode && !H.noReplay && (S.phase === 'live' || S.phase === 'goal')) record();
   if (S.phase === 'live') interactions(dt);
