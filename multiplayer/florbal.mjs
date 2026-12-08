@@ -1,28 +1,43 @@
 // Florbal 3D – online zápas 1 na 1 (jmenný prostor /florbal).
 // Rozhraní ostatních her (výchozí jmenný prostor, /bum, /zima) se nemění.
 //
-// Jediný zdroj živého stavu je tento server: počítá celý zápas (pravidla, fyziku míčku, AI spoluhráčů,
-// zákroky, góly a čas) souborem florbal/sim.js – stejným, jaký hraje v prohlížeči proti AI.
-// Prohlížeč posílá jen klávesy (Q, mezerník, E, R, U) a směr pohybu, dostává binární snímek stavu 20× za sekundu (~0,6 kB).
+// Protokol 2 („hostitel“): zápas počítá prohlížeč zakladatele (stejný sim.js jako hra proti AI).
+// Server simulaci nepočítá – jen přeposílá: vstupy spoluhráče → hostiteli, snímky a události hostitele → ostatním.
+// Proto zvládne desítky zápasů i na Render Free (0,1 CPU). Jeden zdroj živého stavu na partii = hostitel.
+// Výpadek hostitele: simulaci převezme druhý hráč z posledního snímku (adoptSnap), po návratu je z něj spoluhráč.
+// Výsledek: server si sám čte přeposílané snímky (skóre, čas, třetiny) a podepíše (druh „fres“) jen výsledek,
+// který dává smysl – zápas trval celou dobu, hodiny běžely skutečnou rychlostí, skóre rostlo po jednom gólu.
 // Přihlášení: krátkodobý token podepsaný PHP (HMAC, tajemství BUM_SECRET, druh „ftok“).
-// Výsledek: server ho podepíše (druh „fres“), prohlížeč ho předá PHP a to ho uloží na Webzdarma.
 import { randomBytes, randomInt } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { verifyPayload, signPayload } from './bum.mjs';
 import { createSim, TEAM_DEFS } from './florbal/sim.js';
 
-const TICK_MS = 1000 / 60;        // smyčka 60× za s, uvnitř 2 kroky simulace po 1/120 s
-const STEP = 1 / 120;
-const SNAP_EVERY = 3;             // snímek 20× za sekundu
-const IDLE_SNAP_MS = 1000;        // nezměněný stav (konec zápasu) nejvýš 1× za s
+export const PROTOCOL = 2;
 const GRACE_MS = 30_000;          // návrat po výpadku: tým mezitím hraje AI
-const MAX_ROOMS = 40;
+const HOSTLESS_MS = 30_000;       // bez hostitele (nikdo nemůže převzít) → zápas skončí bez výsledku
+const MAX_ROOMS = 60;
 const ROOM_PEOPLE = 30;           // 2 hráči + diváci
+const MAX_SNAP = 4096;            // bajtů na snímek (běžně ~0,6 kB)
 const LENS = new Set([120, 300, 600]);
 const KEYS = new Set(['Space', 'KeyQ', 'KeyE', 'KeyR', 'KeyU', 'KeyA', 'KeyS', 'KeyD', 'KeyW', 'KeyC']);
 const NT = TEAM_DEFS.length;
 
 const clampInt = (v, lo, hi) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : lo; };
+const decoder = createSim({ noReplay: true });     // jen čtení snímků (ověření výsledku)
+
+// sestavy týmů od hostitele: jen jména a čísla, oříznuté
+function cleanSpecs(v) {
+  if (!Array.isArray(v) || v.length !== 2) return null;
+  try { if (JSON.stringify(v).length > 6000) return null; } catch { return null; }
+  const pl = a => Array.isArray(a) ? [String(a[0] ?? '').slice(0, 24), a[1] == null ? null : clampInt(a[1], 0, 99)] : ['', null];
+  return v.map(t => t && typeof t === 'object' && Array.isArray(t.field)
+    ? { goalie: pl(t.goalie), field: t.field.slice(0, 12).map(pl) } : null);
+}
+function cleanLog(v) {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 40).map(l => ({ tid: clampInt(l && l.tid, 0, 1), text: String(l && l.text || '').slice(0, 80) }));
+}
 
 export function attachFlorbal(io, { secret = '' } = {}) {
   const nsp = io.of('/florbal');
@@ -71,88 +86,92 @@ export function attachFlorbal(io, { secret = '' } = {}) {
     return o;
   }
 
-  /* ---------- zápas ---------- */
-  function humans(room) { return room.slots.map((s, i) => s && (s.sock || (room.state === 'playing' && !s.gone)) ? i : -1).filter(i => i >= 0); }
-  function syncHumans(room) {
-    if (!room.sim) return;
-    for (const t of room.sim.teams) {
-      const s = room.slots[t.id], h = !!(s && s.sock);
-      if (t.human && !h) room.sim.clearInput(t.id);
-      if (!t.human && h) { t.human = true; if (!t.ctrl) t.ctrl = t.players.find(p => !p.goalie) || null; continue; }
-      t.human = h;
-      if (!h) t.ctrl = null;
-    }
+  /* ---------- zápas: hostitel ---------- */
+  const humansOn = room => room.slots.map(s => online(s));
+  function startPayload(room, you, sock) {
+    const host = !!(room.hostSock && room.hostSock === sock);
+    const p = { t: 'start', you, set: room.set, specs: room.specs, nicks: room.slots.map(s => s ? s.nick : null), log: room.log, host, humans: humansOn(room) };
+    if (host && room.last) p.adopt = { n: room.last.n, buf: room.last.buf };
+    return p;
   }
-  function startPayload(room, you) {
-    const { sim } = room;
-    return { t: 'start', you, set: room.set, specs: sim.teams.map(t => sim.teamSpec(t)), nicks: room.slots.map(s => s ? s.nick : null), log: logOut(room) };
+  function tellHost(room, msg) { if (room.hostSock) room.hostSock.emit('m', msg); }
+  function setHost(room, sock, uid) {
+    room.hostSock = sock; room.hostUid = uid; room.hostLostAt = 0;
+    const i = slotOf(room, uid);
+    emit(sock, startPayload(room, i >= 0 && room.slots[i].sock === sock ? i : -1, sock));
   }
-  const logOut = room => room.sim.S.log.map(l => ({ tid: l.team.id, text: l.text }));
-  function startMatch(room) {
-    const ev = room.ev = [];
-    const push = e => { ev.push(e); if (ev.length > 200) ev.splice(0, ev.length - 200); };
-    const sound = {};
-    for (const k of ['hit', 'cheer', 'board', 'post', 'whistle', 'horn']) sound[k] = a => push(['s', k, a === undefined ? null : Math.round(a * 100) / 100]);
-    const sim = room.sim = createSim({
-      noReplay: true, sound,
-      feed: (text, color, tid) => push(['f', text, color, tid ?? -1]),
-      banner: (big, sub, color, tid) => push(['b', big, sub, color, tid ?? -1]),
-      bannerHide: () => push(['h']),
-      score: () => {},
-      net: (s, y, z) => push(['n', s, Math.round(y * 100) / 100, Math.round(z * 100) / 100]),
-      crowd: v => push(['c', v]),
-      goalFx: team => push(['g', team.id]),
-      end: () => { room.endAt = performance.now() + 1200; },
-    });
-    sim.setupTeams(room.set.home, room.set.away);
-    sim.newMatch({ humans: humans(room), len: room.set.len, diff: 0.92, training: null, intro: 4 });
-    for (const t of sim.teams) if (t.human && !t.ctrl) t.ctrl = t.players.find(p => p.role === 2) || null;
-    room.state = 'playing'; room.started = Date.now(); room.endAt = 0; room.acc = 0; room.n = 0; room.lastSnap = null; room.lastSnapAt = 0;
-    room.slots.forEach((s, i) => { if (online(s)) emit(s.sock, startPayload(room, i)); });
-    for (const w of room.watch.values()) emit(w.sock, startPayload(room, -1));
+  // hostitel vypadl → simulaci převezme online hráč (jinak čekáme na návrat)
+  function migrateHost(room) {
+    if (room.state !== 'playing' || room.hostSock) return;
+    if (!room.hostLostAt) room.hostLostAt = performance.now();
+    const i = room.slots.findIndex(online);
+    if (i >= 0) setHost(room, room.slots[i].sock, room.slots[i].uid);   // bez snímku začne zápas znovu od úvodu
+  }
+  function startMatch(room, sock, specs) {
+    room.state = 'playing'; room.started = Date.now(); room.specs = specs; room.log = []; room.last = null;
+    room.v = { live: 0, real: 0, clock: 0, bad: 0, prev: null, prevAt: 0, snaps: 0 };
+    room.hostSock = sock; room.hostUid = sock.data.user.id; room.hostLostAt = 0;
+    room.slots.forEach((s, i) => { if (online(s)) emit(s.sock, startPayload(room, i, s.sock)); });
+    for (const w of room.watch.values()) emit(w.sock, startPayload(room, -1, w.sock));
     sendView(room);
   }
+  // ověření z přeposílaných snímků: skóre roste po jednom, hodiny běží skutečnou rychlostí
+  function track(room, o, now) {
+    const v = room.v, p = v.prev;
+    v.snaps++;
+    if (p) {
+      for (let k = 0; k < 2; k++) { const d = o.score[k] - p.score[k]; if (d < 0 || d > 1) v.bad++; }
+      if (o.phase === 'live' && p.phase === 'live' && o.period === p.period) {
+        const dc = p.clock - o.clock, dt = (now - v.prevAt) / 1000;
+        if (dc >= 0 && dc < 5) { v.clock += dc; v.real += dt; }
+        else if (dc < -0.15) v.bad++;                                    // hodiny nesmí couvat
+      }
+    }
+    v.prev = { score: o.score.slice(), phase: o.phase, period: o.period, clock: o.clock }; v.prevAt = now;
+  }
   function finishMatch(room) {
-    const { S, teams } = room.sim;
-    sendSnap(room, performance.now(), true);
+    const o = room.last && room.last.dec, v = room.v;
     const players = room.slots.map((s, i) => s && { team: i, uid: s.uid, nick: s.nick }).filter(Boolean);
-    const save = signPayload(secret, 'fres', {
-      id: randomBytes(8).toString('hex'), pin: room.pin, home: room.set.home, away: room.set.away, len: room.set.len,
-      teams: teams.map(t => t.short), score: S.score.slice(), shots: S.shots.slice(), saves: S.saves.slice(), poss: S.poss.map(Math.round), ot: S.period > 3 ? 1 : 0, players,
-      goals: S.log.slice(0, 40).map(l => [l.team.id, String(l.text).slice(0, 80)]),
-      duration: Math.round((Date.now() - room.started) / 1000), e: Math.floor(Date.now() / 1000) + 6 * 3600,
-    });
-    broadcast(room, { t: 'end', score: S.score, shots: S.shots, saves: S.saves, poss: S.poss.map(Math.round), period: S.period, log: logOut(room), save });
-    room.state = 'lobby'; room.sim = null; room.endAt = 0;
+    let save = null, why = '';
+    if (!o) why = 'žádný stav zápasu';
+    else if (v.bad > 0) why = 'nesouvislé skóre nebo čas';
+    else if (v.clock < room.set.len * 3 * 0.9) why = 'zápas neproběhl celý';
+    else if (v.real < v.clock * 0.8) why = 'čas běžel příliš rychle';
+    else if (o.period < 3) why = 'chybí třetiny';
+    if (!why) {
+      save = signPayload(secret, 'fres', {
+        id: randomBytes(8).toString('hex'), pin: room.pin, home: room.set.home, away: room.set.away, len: room.set.len,
+        teams: [room.set.home, room.set.away].map(k => String(TEAM_DEFS[k]?.short || TEAM_DEFS[k]?.name || '')),
+        score: o.score.slice(), shots: o.shots.slice(), saves: o.saves.slice(), poss: o.poss.map(Math.round), ot: o.period > 3 ? 1 : 0, players,
+        goals: room.log.slice(0, 40).map(l => [l.tid, l.text]),
+        duration: Math.round((Date.now() - room.started) / 1000), e: Math.floor(Date.now() / 1000) + 6 * 3600,
+      });
+    }
+    const S = o || { score: [0, 0], shots: [0, 0], saves: [0, 0], poss: [50, 50], period: 3 };
+    broadcast(room, { t: 'end', score: S.score, shots: S.shots, saves: S.saves, poss: S.poss.map(Math.round), period: S.period, log: room.log, save, why });
+    room.state = 'lobby'; room.hostSock = null; room.hostUid = null; room.last = null; room.specs = null;
     room.slots.forEach((s, i) => { if (s && !s.sock) room.slots[i] = null; });
     pickHost(room);
     if (roomEmpty(room)) deleteRoom(room); else sendView(room);
-  }
-  function sendSnap(room, now, force) {
-    const a = room.sim.encodeSnap();
-    const ev = room.ev.splice(0);
-    const same = room.lastSnap && room.lastSnap.length === a.length && room.lastSnap.every((v, k) => v === a[k]);
-    if (!force && !ev.length && same && now - room.lastSnapAt < IDLE_SNAP_MS) return;
-    room.lastSnap = a; room.lastSnapAt = now;
-    const buf = Buffer.from(a.buffer, a.byteOffset, a.byteLength);
-    stats.snaps++; stats.bytes += buf.length;
-    if (ev.length) broadcast(room, { t: 'ev', ev });
-    nsp.to('r' + room.pin).volatile.emit('s', room.n, buf);
   }
 
   /* ---------- zprávy ---------- */
   nsp.on('connection', socket => {
     const user = socket.data.user;
     let count = 0, win = performance.now();
-    const flood = () => {                              // limit zpráv za sekundu (klávesy, pohyb i lobby)
+    const flood = (max = 150) => {                     // limit zpráv za sekundu (klávesy, pohyb i lobby)
       const now = performance.now();
       if (now - win > 1000) { win = now; count = 0; }
-      return ++count > 150;
+      return ++count > max;
     };
-    socket.emit('m', { t: 'hello', srv: 1 });
+    socket.emit('m', { t: 'hello', srv: PROTOCOL });
+    socket.on('pi', (t, cb) => { if (typeof cb === 'function') cb(t); });      // měření odezvy (ping)
+
+    const roomOf = () => rooms.get(socket.data.pin);
+    const isHost = room => room && room.hostSock === socket;
 
     function leaveRoom() {
-      const room = rooms.get(socket.data.pin);
+      const room = roomOf();
       detachSocket(socket);
       if (!room) return;
       const w = room.watch.get(user.id);
@@ -160,8 +179,9 @@ export function attachFlorbal(io, { secret = '' } = {}) {
       const i = slotOf(room, user.id);
       if (i >= 0 && room.slots[i].sock === socket) {
         if (room.state === 'lobby') room.slots[i] = null;
-        else { room.slots[i].sock = null; room.slots[i].gone = true; room.slots[i].offAt = 1; syncHumans(room); }   // za tým dohraje AI
+        else { room.slots[i].sock = null; room.slots[i].gone = true; room.slots[i].offAt = 1; tellHost(room, { t: 'peer', team: i, on: false }); }
       }
+      if (isHost(room)) { room.hostSock = null; migrateHost(room); }
       pickHost(room);
       if (roomEmpty(room)) deleteRoom(room); else sendView(room);
     }
@@ -171,34 +191,48 @@ export function attachFlorbal(io, { secret = '' } = {}) {
       pickHost(room);
     }
 
-    socket.on('k', (code, down) => {                   // klávesa: rychlá cesta, bez objektu
-      const room = rooms.get(socket.data.pin);
-      if (!room || !room.sim || typeof code !== 'string' || !KEYS.has(code)) return;
+    // vstupy spoluhráče → hostiteli (tým určuje server podle místa, ne klient)
+    socket.on('k', (code, down) => {
+      const room = roomOf();
+      if (!room || room.state !== 'playing' || typeof code !== 'string' || !KEYS.has(code)) return;
       const i = slotOf(room, user.id);
-      if (i < 0 || room.slots[i].sock !== socket) return;
-      if (flood()) return;
-      if (down) room.sim.press(i, code); else room.sim.release(i, code);
+      if (i < 0 || room.slots[i].sock !== socket || isHost(room) || flood()) return;
+      if (room.hostSock) room.hostSock.emit('gk', i, code, !!down);
     });
-    socket.on('v', (x, z, spr, ax, ay) => {            // směr pohybu ve světě (délka 0 nebo 1) + sprint + šipky pro míření
-      const room = rooms.get(socket.data.pin);
-      if (!room || !room.sim || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    socket.on('v', (x, z, spr, ax, ay) => {
+      const room = roomOf();
+      if (!room || room.state !== 'playing' || !Number.isFinite(x) || !Number.isFinite(z)) return;
       const i = slotOf(room, user.id);
-      if (i < 0 || room.slots[i].sock !== socket) return;
-      if (flood()) return;
-      room.sim.setMove(i, Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, z)), !!spr, Math.sign(+ax || 0), Math.sign(+ay || 0));
+      if (i < 0 || room.slots[i].sock !== socket || isHost(room) || flood()) return;
+      if (room.hostSock) room.hostSock.emit('gv', i, Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, z)), !!spr, Math.sign(+ax || 0), Math.sign(+ay || 0));
     });
-    socket.on('m', msg => {
+    // snímek od hostitele → všem ostatním v místnosti (+ ověření výsledku)
+    socket.on('S', (n, buf, ev) => {
+      const room = roomOf();
+      if (!isHost(room) || room.state !== 'playing' || !Number.isFinite(n) || !buf || !(buf.byteLength > 40) || buf.byteLength > MAX_SNAP || flood(200)) return;
+      let dec;
+      try { dec = decoder.decodeSnap(new Uint8Array(buf)); } catch { return; }
       const now = performance.now();
+      track(room, dec, now);
+      room.last = { n, buf, dec };
+      stats.snaps++; stats.bytes += buf.byteLength;
+      // nejdřív snímek (volatile: pomalému klientovi se zastaralý snímek zahodí), pak události –
+      // opačně by odesílaná událost zablokovala spojení a volatile snímek by se zahodil všem
+      socket.to('r' + room.pin).volatile.emit('s', n, buf);
+      if (Array.isArray(ev) && ev.length) socket.to('r' + room.pin).emit('m', { t: 'ev', ev: ev.slice(0, 60) });
+    });
+
+    socket.on('m', msg => {
       if (flood() || !msg || typeof msg !== 'object' || typeof msg.t !== 'string') return;
       const t = msg.t;
-      let room = rooms.get(socket.data.pin);
+      let room = roomOf();
 
       if (t === 'create') {
         leaveRoom();
         if (rooms.size >= MAX_ROOMS) return emit(socket, { t: 'error', msg: 'Herní server je teď plný, zkus to za chvíli.' });
         let pin;
         do pin = String(randomInt(1000, 10000)); while (rooms.has(pin));
-        room = { pin, host: user.id, slots: [null, null], watch: new Map(), state: 'lobby', set: cleanSet(msg.set), created: Date.now(), sim: null, ev: [] };
+        room = { pin, host: user.id, slots: [null, null], watch: new Map(), state: 'lobby', set: cleanSet(msg.set), created: Date.now(), log: [], last: null, hostSock: null };
         rooms.set(pin, room);
         attach(socket, room);
         sit(room, 0);
@@ -213,11 +247,17 @@ export function attachFlorbal(io, { secret = '' } = {}) {
         const i = slotOf(room, user.id);
         if (i >= 0) {                                    // návrat po výpadku / obnovení stránky
           const s = room.slots[i];
-          if (s.sock && s.sock !== socket) { emit(s.sock, { t: 'kicked', msg: 'Připojil ses k zápasu z jiného okna.' }); detachSocket(s.sock); }
+          if (s.sock && s.sock !== socket) {
+            emit(s.sock, { t: 'kicked', msg: 'Připojil ses k zápasu z jiného okna.' });
+            if (room.hostSock === s.sock) room.hostSock = null;
+            detachSocket(s.sock);
+          }
           s.sock = socket; s.offAt = 0; s.gone = false;
           attach(socket, room);
-          syncHumans(room);
-          if (room.state === 'playing' && room.sim) { emit(socket, startPayload(room, i)); room.lastSnap = null; }
+          if (room.state === 'playing') {
+            if (!room.hostSock) setHost(room, socket, user.id);          // nikdo nepočítá → převezme on
+            else { emit(socket, startPayload(room, i, socket)); tellHost(room, { t: 'peer', team: i, on: true }); }
+          }
           pickHost(room);
           return sendView(room);
         }
@@ -231,19 +271,17 @@ export function attachFlorbal(io, { secret = '' } = {}) {
         emit(socket, { t: 'note', msg: room.state === 'playing' ? 'Zápas už běží – díváš se jako divák.' : 'Oba týmy jsou obsazené – díváš se jako divák.' });
         pickHost(room);
         sendView(room);
-        if (room.state === 'playing' && room.sim) { emit(socket, startPayload(room, -1)); room.lastSnap = null; }
+        if (room.state === 'playing' && room.specs) emit(socket, startPayload(room, -1, socket));
         return;
       }
       if (t === 'leave') { leaveRoom(); return emit(socket, { t: 'left_ok' }); }
       if (!room) return;
       const my = slotOf(room, user.id);
-      if (t === 'sub' && room.sim && my >= 0 && room.slots[my].sock === socket) {
-        const tm = room.sim.teams[my];
-        const inn = tm.roster[clampInt(msg.inn, -1, 15)], out = tm.roster[clampInt(msg.out, -1, 15)];
-        if (inn && tm.bench.includes(inn)) tm.nextIn = inn;
-        room.sim.manualSub(tm, out && tm.players.includes(out) && !out.goalie ? out : undefined);
-        return;
+      if (t === 'sub' && room.state === 'playing' && my >= 0 && room.slots[my].sock === socket && !isHost(room)) {
+        return tellHost(room, { t: 'gsub', team: my, out: clampInt(msg.out, -1, 15), inn: clampInt(msg.inn, -1, 15) });
       }
+      if (t === 'log' && isHost(room)) { room.log = cleanLog(msg.log); return; }
+      if (t === 'end' && isHost(room) && room.state === 'playing') return finishMatch(room);
       if (room.state !== 'lobby') return;
       if (t === 'side') {                                // hráč/divák si vybere domácí (0) nebo hosty (1), nebo jde mezi diváky (-1)
         const k = clampInt(msg.side, -1, 1);
@@ -257,12 +295,14 @@ export function attachFlorbal(io, { secret = '' } = {}) {
       if (t === 'set') { room.set = cleanSet(msg.set, room.set); return sendView(room); }
       if (t === 'start') {
         if (!room.slots.some(online)) return emit(socket, { t: 'error', msg: 'Do týmu musí jít aspoň jeden hráč.' });
-        return startMatch(room);
+        const specs = cleanSpecs(msg.specs);
+        if (!specs) return emit(socket, { t: 'error', msg: 'Chybí sestavy týmů.' });
+        return startMatch(room, socket, specs);
       }
     });
 
     socket.on('disconnect', () => {
-      const room = rooms.get(socket.data.pin);
+      const room = roomOf();
       if (!room) return;
       const w = room.watch.get(user.id);
       if (w && w.sock === socket) room.watch.delete(user.id);
@@ -270,35 +310,28 @@ export function attachFlorbal(io, { secret = '' } = {}) {
       const s = i >= 0 && room.slots[i];
       if (s && s.sock === socket) {
         s.sock = null; s.offAt = performance.now();
-        if (room.state === 'lobby') room.slots[i] = s;     // v lobby počká GRACE_MS na návrat
-        syncHumans(room);
+        if (room.state === 'playing') tellHost(room, { t: 'peer', team: i, on: false });
       }
+      if (isHost(room)) { room.hostSock = null; migrateHost(room); }
       pickHost(room);
       if (roomEmpty(room)) deleteRoom(room); else sendView(room);
     });
   });
 
-  /* ---------- smyčka ---------- */
-  let prev = performance.now();
+  /* ---------- úklid (1× za s) – žádná simulace, jen čekací lhůty ---------- */
   const timer = setInterval(() => {
     const now = performance.now();
-    const dt = Math.min(0.1, (now - prev) / 1000);
-    prev = now;
     for (const room of [...rooms.values()]) {
       let changed = false;
       room.slots.forEach((s, i) => { if (s && !s.sock && s.offAt && now - s.offAt > GRACE_MS) { room.slots[i] = null; changed = true; } });
       if (changed) { pickHost(room); if (roomEmpty(room)) { deleteRoom(room); continue; } sendView(room); }
       if (Date.now() - room.created > 8 * 3600_000) { broadcast(room, { t: 'kicked', msg: 'Místnost vypršela.' }); deleteRoom(room); continue; }
-      if (room.state !== 'playing' || !room.sim) continue;
-      room.acc += dt;
-      let k = 0;
-      while (room.acc >= STEP && k < 12) { room.sim.step(STEP); room.acc -= STEP; k++; }
-      if (k >= 12) room.acc = 0;
-      room.n++;
-      if (room.endAt && now >= room.endAt) { finishMatch(room); continue; }
-      if (room.n % SNAP_EVERY === 0) sendSnap(room, now, false);
+      if (room.state === 'playing' && !room.hostSock) {
+        migrateHost(room);
+        if (!room.hostSock && room.hostLostAt && now - room.hostLostAt > HOSTLESS_MS) { room.v.bad++; finishMatch(room); }
+      }
     }
-  }, TICK_MS);
+  }, 1000);
 
   return { nsp, rooms, stats, close: () => clearInterval(timer) };
 }

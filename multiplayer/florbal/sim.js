@@ -1502,8 +1502,33 @@ function decodeSnap(buf) {
   return o;
 }
 
+// převzetí rozehraného zápasu ze snímku (online: když zakladatel vypadne, simulaci převezme jiný prohlížeč)
+// předpoklad: týmy už jsou sestavené (setupTeams) a zápas založený (newMatch); AI si vnitřní stav dopočítá sama
+function adoptSnap(o, tSec, log) {
+  S.phase = o.phase; S.phaseT = o.phaseT; S.clock = o.clock; S.period = o.period; S.time = tSec;
+  S.score = o.score.slice(); S.shots = o.shots.slice(); S.saves = o.saves.slice(); S.poss = o.poss.slice();
+  if (log) S.log = log.map(l => ({ team: teams[l.tid], text: l.text })).filter(l => l.team);
+  teams.forEach((t, ti) => {
+    const on = o.lineup[ti].map(h => t.roster[h]).filter(Boolean);
+    if (on.length) { t.players = on; t.bench = t.roster.filter(p => !on.includes(p)); }
+  });
+  rebuildLists();
+  for (const p of everyone) {
+    const d = o.p.get(keyOf(p)); if (!d) continue;
+    p.x = d.x; p.z = d.z; p.f = d.f; p.vx = d.vx; p.vz = d.vz; p.swing = d.swing; p.charge = d.charge;
+    [p.dive, p.svK] = diveOf(d.dive); p.celebrate = d.celebrate; p.bx = d.bx; p.bz = d.bz; p.drib = d.drib;
+    if (d.energy > 0) p.energy = d.energy;
+    p.shot = null; p.deke = null; p.throwTo = null; p.down = 0;
+  }
+  ball.x = o.ball.x; ball.y = o.ball.y; ball.z = o.ball.z; ball.vx = o.ball.vx; ball.vy = o.ball.vy; ball.vz = o.ball.vz;
+  ball.speed = Math.hypot(ball.vx, ball.vz); ball.inGoal = 0; ball.checked.clear();
+  const own = byKey(o.owner); ball.owner = own && everyone.includes(own) ? own : null; ball.intended = byKey(o.intended) || null;
+  if (ball.owner) { ball.last = ball.owner; ball.shot = false; }
+  teams.forEach((t, ti) => { const c = byKey(o.ctrl[ti]); t.ctrl = c && t.players.includes(c) ? c : t.ctrl; });
+}
+
 return {
-  S, ball, teams, refs, allPlayers, everyone, REC, isH, step, setupTeams, teamSpec, newMatch, demo, startFaceoff, faceoffPositions,
+  S, ball, teams, refs, allPlayers, everyone, REC, isH, step, adoptSnap, setupTeams, teamSpec, newMatch, demo, startFaceoff, faceoffPositions,
   endReplay, applyReplay, seatBench, rebuildLists, press, release: release_, setMove, clearInput, manualSub, shotAim, passAim, isHumanGoalie,
   encodeSnap, decodeSnap, keyOf, byKey, trainingLabel, PH, dekeOf, startDeke, diveOf,
 };

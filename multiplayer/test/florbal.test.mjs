@@ -38,67 +38,163 @@ test('florbal: přihlášení jen platným tokenem florbalu', async () => {
   } finally { mpx.close(); mpx.http.close(); }
 });
 
-test('florbal: zápas 1 na 1, 28 diváků, vstupy, výpadek a návrat, podepsaný výsledek', { timeout: 60000 }, async () => {
+// prohlížeč zakladatele: počítá zápas a posílá snímky (stejně jako net.js)
+function hostSim(box, set, specs) {
+  const sim = createSim({ noReplay: true });
+  sim.setupTeams(set.home, set.away, specs);
+  sim.newMatch({ humans: [0, 1], len: set.len, diff: 0.92, intro: 0.2 });
+  box.sim = sim; box.gv = []; box.gk = [];
+  box.sock.on('gv', (...a) => box.gv.push(a));
+  box.sock.on('gk', (...a) => box.gk.push(a));
+  box.tick = setInterval(() => {
+    for (let k = 0; k < 6; k++) sim.step(1 / 120);
+    const buf = sim.encodeSnap();
+    box.sock.emit('S', Math.round(sim.S.time * 60), buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), []);
+  }, 50);
+  return sim;
+}
+const stopHost = box => clearInterval(box.tick);
+
+test('florbal: hostitel počítá, server přeposílá, 28 diváků, převzetí po výpadku, podepsaný výsledek', { timeout: 60000 }, async () => {
   const { mpx, url } = await start();
   const all = [];
   try {
     const A = client(url, ftok('ua', 'Anna')), B = client(url, ftok('ub', 'Bob', 'ftok'), { transports: ['polling'] });
     all.push(A, B);
     await Promise.all([A.ready, B.ready]);
+    assert.equal((await until(() => A.last('hello'))).srv, 2);
     A.sock.emit('m', { t: 'create', set: { home: 0, away: 2, len: 120 } });
     const lobby = await until(() => A.last('lobby'));
     assert.match(lobby.pin, /^\d{4}$/);
     B.sock.emit('m', { t: 'join', pin: lobby.pin });
     await until(() => { const v = B.last('lobby'); return v && v.slots[1] && v.slots[1].nick === 'Bob'; });
-    B.sock.emit('m', { t: 'start' });                                           // jen zakladatel smí spustit
+    const specs = (() => { const s = createSim({ noReplay: true }); s.setupTeams(0, 2); return s.teams.map(t => s.teamSpec(t)); })();
+    B.sock.emit('m', { t: 'start', specs });                                    // jen zakladatel smí spustit
     await wait(150);
     assert.equal(A.last('lobby').state, 'lobby');
+    A.sock.emit('m', { t: 'start' });                                           // bez sestav nejde
+    assert.match((await until(() => A.last('error'))).msg, /sestavy/);
     for (let k = 0; k < 28; k++) { const w = client(url, ftok('w' + k, 'Divák ' + k)); all.push(w); }
     await Promise.all(all.slice(2).map(w => w.ready));
     for (const w of all.slice(2)) w.sock.emit('m', { t: 'join', pin: lobby.pin });
     await until(() => A.last('lobby').watch.length === 28);
-    A.sock.emit('m', { t: 'start' });
+    A.sock.emit('m', { t: 'start', specs });
+    const sa = await until(() => A.last('start'));
+    assert.equal(sa.host, true); assert.equal(sa.you, 0);
     const st = await until(() => B.last('start'));
-    assert.equal(st.you, 1);
-    assert.equal(st.specs.length, 2);
+    assert.equal(st.you, 1); assert.equal(st.host, false);
+    assert.equal(st.specs.length, 2); assert.equal(st.specs[0].field.length, specs[0].field.length);
     await until(() => all.slice(2).every(w => w.last('start') && w.last('start').you === -1));
+    hostSim(A, sa.set, sa.specs);
     await until(() => B.snaps.length > 10);
-    // snímek dekóduje stejný sim.js jako prohlížeč
-    const s0 = B.snap();
+    const s0 = B.snap();                                                        // snímek dekóduje stejný sim.js jako prohlížeč
     assert.ok(['intro', 'faceoff', 'buly', 'live'].includes(s0.phase));
     assert.equal(s0.p.size, 14);                                                // 12 hráčů + 2 rozhodčí
-    // vstup: Bob drží šipku – jeho ovládaný hráč se rozběhne
-    const room = mpx.florbal.rooms.get(lobby.pin);
-    room.sim.S.phase = 'live'; room.sim.S.phaseT = 0;
-    const me = room.sim.teams[1].ctrl;
-    assert.ok(me, 'Bob má ovládaného hráče');
-    const x0 = me.x;
-    for (let k = 0; k < 10; k++) { B.sock.emit('v', 1, 0, true); await wait(50); }
-    assert.ok(me.manual && me.x - x0 > 1, `hráč se pohnul o ${me.x - x0}`);
-    B.sock.emit('k', 'KeyE', true); B.sock.emit('k', 'Bad', true);              // neznámá klávesa se zahodí
-    await wait(50);
-    assert.equal(room.sim.teams[1].in.fDown, true);
-    // výpadek: za Boba hraje AI, po návratu znovu on
-    B.sock.close();
-    await until(() => !room.sim.teams[1].human);
-    const B2 = client(url, ftok('ub', 'Bob')); all.push(B2); await B2.ready;
-    B2.sock.emit('m', { t: 'join', pin: lobby.pin });
-    const st2 = await until(() => B2.last('start'));
-    assert.equal(st2.you, 1);
-    assert.ok(room.sim.teams[1].human);
+    assert.equal(A.snaps.length, 0, 'hostitel nedostává zpět vlastní snímky');
+    // vstupy spoluhráče jdou hostiteli, tým určuje server
+    B.sock.emit('v', 1, 0.5, true, 0, 1); B.sock.emit('k', 'KeyE', true); B.sock.emit('k', 'Bad', true);
+    const gv = await until(() => A.gv.at(-1));
+    assert.deepEqual(gv, [1, 1, 0.5, true, 0, 1]);
+    await until(() => A.gk.length);
+    await wait(100);
+    assert.deepEqual(A.gk, [[1, 'KeyE', true]], 'neznámá klávesa se zahodí');
+    // snímky od nehostitele server zahodí
+    const nB = B.snaps.length, fake = new Int16Array(400); B.sock.emit('S', 1, fake.buffer, []);
+    await wait(100);
+    assert.ok(all[3].snaps.every(([n]) => n !== 1), 'podvržený snímek neprošel');
+    // ping
+    const rtt = await new Promise(r => { const t0 = Date.now(); A.sock.timeout(2000).emit('pi', t0, (e, t) => r(e ? -1 : Date.now() - t)); });
+    assert.ok(rtt >= 0 && rtt < 1000);
+    // výpadek hostitele: Bob převezme simulaci z posledního snímku
+    stopHost(A);
+    const lastN = B.snaps.at(-1)[0];
+    A.sock.close();
+    const take = await until(() => { const m = B.last('start'); return m && m.host ? m : null; });
+    assert.equal(take.you, 1);
+    assert.ok(take.adopt && take.adopt.n >= lastN - 3, 'převzetí s posledním snímkem');
+    const ad = decoder.decodeSnap(new Uint8Array(take.adopt.buf));
+    const simB = createSim({ noReplay: true }); simB.setupTeams(0, 2, take.specs); simB.newMatch({ humans: [0, 1], len: 120, diff: 0.92 });
+    simB.adoptSnap(ad, take.adopt.n / 60, take.log);
+    assert.equal(simB.S.period, ad.period); assert.deepEqual(simB.S.score, ad.score);
+    // Bob teď posílá snímky, Anna se vrátí jako spoluhráč
+    B.sim = simB; B.gv = []; B.gk = [];
+    B.sock.on('gv', (...a) => B.gv.push(a));
+    B.tick = setInterval(() => { for (let k = 0; k < 6; k++) simB.step(1 / 120); const b = simB.encodeSnap(); B.sock.emit('S', Math.round(simB.S.time * 60), b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), [{ k: 'test' }]); }, 50);
+    const A2 = client(url, ftok('ua', 'Anna')); all.push(A2); await A2.ready;
+    A2.sock.emit('m', { t: 'join', pin: lobby.pin });
+    const st2 = await until(() => A2.last('start'));
+    assert.equal(st2.you, 0); assert.equal(st2.host, false);
+    await until(() => B.msgs.some(m => m.t === 'peer' && m.team === 0 && m.on));
+    await until(() => A2.snaps.length > 5);
+    await until(() => A2.last('ev'));
+    A2.sock.emit('v', -1, 0, false);
+    assert.equal((await until(() => B.gv.at(-1)))[0], 0);
     // datový tok na diváka
     const W = all[5], b0 = W.bytes; await wait(2000);
     const rate = (W.bytes - b0) / 2;
     assert.ok(rate < 20000, `divák dostává ${rate} B/s`);
-    // konec zápasu → podepsaný výsledek
-    room.sim.S.period = 3; room.sim.S.clock = 0.05; room.sim.S.score = [2, 1]; room.sim.S.phase = 'live';
-    const end = await until(() => A.last('end'), 6000);
+    // server sám počítá z přeposílaných snímků; zkrácený zápas nepodepíše
+    const room = mpx.florbal.rooms.get(lobby.pin);
+    assert.ok(room.v.snaps > 40);
+    assert.equal(room.v.bad, 0, 'souvislé snímky');
+    B.sock.emit('m', { t: 'log', log: [{ tid: 0, text: 'Gól' }] });
+    B.sock.emit('m', { t: 'end' });
+    const e1 = await until(() => A2.last('end'), 4000);
+    assert.equal(e1.save, null); assert.match(e1.why, /celý/);
+    await until(() => A2.last('lobby').state === 'lobby');
+    // druhý zápas: zakládá teď Bob (Anna při výpadku přestala být zakladatelem); celé hodiny simulované počítadly → podpis
+    stopHost(B);
+    assert.equal(A2.last('lobby').host, 'ub');
+    A2.sock.emit('m', { t: 'start', specs }); await wait(100);
+    assert.equal(A2.last('lobby').state, 'lobby', 'nezakladatel nespustí');
+    B.sock.emit('m', { t: 'start', specs });
+    await until(() => B.msgs.filter(m => m.t === 'start' && m.host).length >= 2);
+    hostSim(B, sa.set, specs);
+    await until(() => mpx.florbal.rooms.get(lobby.pin).v.snaps > 5);
+    const r2 = mpx.florbal.rooms.get(lobby.pin);
+    stopHost(B);
+    B.sim.S.period = 3; B.sim.S.score = [2, 1]; B.sim.S.phase = 'end';
+    const b = B.sim.encodeSnap(); r2.v.prev = null;
+    B.sock.emit('S', Math.round(B.sim.S.time * 60), b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), []);
+    await wait(150);
+    r2.v.clock = 360; r2.v.real = 361;
+    B.sock.emit('m', { t: 'end' });
+    const end = await until(() => A2.msgs.filter(x => x.t === 'end').length >= 2 && A2.last('end'), 6000);
     assert.deepEqual(end.score, [2, 1]);
     const res = verifyPayload(SECRET, 'fres', end.save);
-    assert.ok(res && res.players.length === 2 && res.pin === lobby.pin);
+    assert.ok(res && res.players.length === 2 && res.pin === lobby.pin, end.why);
     assert.equal(verifyPayload(SECRET, 'res', end.save), null);                 // jiný druh podpisu neprojde
-    await until(() => A.last('lobby').state === 'lobby');
-    console.log(`florbal: ${rate.toFixed(0)} B/s na diváka, snímek ${B2.snaps.at(-1)[1].byteLength} B`);
+    console.log(`florbal: ${rate.toFixed(0)} B/s na diváka, snímek ${W.snaps.at(-1)[1].byteLength} B, relay ${mpx.florbal.stats.snaps} snímků`);
+  } finally { for (const c of all) { if (c.tick) clearInterval(c.tick); c.sock.close(); } mpx.close(); mpx.http.close(); }
+});
+
+test('florbal: časová kontrola – hodiny běžící rychleji než skutečný čas se nepodepíšou', { timeout: 20000 }, async () => {
+  const { mpx, url } = await start();
+  const all = [];
+  try {
+    const A = client(url, ftok('ua', 'Anna')); all.push(A); await A.ready;
+    A.sock.emit('m', { t: 'create', set: { home: 1, away: 3, len: 120 } });
+    const lobby = await until(() => A.last('lobby'));
+    const s = createSim({ noReplay: true }); s.setupTeams(1, 3);
+    A.sock.emit('m', { t: 'start', specs: s.teams.map(t => s.teamSpec(t)) });
+    await until(() => A.last('start'));
+    s.newMatch({ humans: [0], len: 120, diff: 0.92, intro: 0 });
+    while (s.S.phase !== 'live') s.step(1 / 120);
+    // „zrychlený“ hostitel: 3 s hodin na každých 50 ms
+    for (let k = 0; k < 40; k++) {
+      for (let j = 0; j < 360 && s.S.phase === 'live'; j++) s.step(1 / 120);
+      const b = s.encodeSnap(); A.sock.emit('S', Math.round(s.S.time * 60), b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), []);
+      await wait(50);
+    }
+    const room = mpx.florbal.rooms.get(lobby.pin);
+    assert.ok(room.v.clock > room.v.real * 2, `hodiny ${room.v.clock} s, skutečnost ${room.v.real} s`);
+    room.v.clock = Math.max(room.v.clock, 360);
+    s.S.period = 3; const b = s.encodeSnap(); A.sock.emit('S', 99999, b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), []);
+    await wait(50);
+    A.sock.emit('m', { t: 'end' });
+    const end = await until(() => A.last('end'));
+    assert.equal(end.save, null);
+    assert.ok(/rychle|nesouvisl/.test(end.why), end.why);
   } finally { for (const c of all) c.sock.close(); mpx.close(); mpx.http.close(); }
 });
 
