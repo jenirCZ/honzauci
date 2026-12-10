@@ -283,3 +283,19 @@ test('florbal: míření šipkami a rychlá střela (C), zákrok brankáře ve s
   const [d, k] = sim.diveOf(v);
   assert.equal(k, 2); assert.ok(Math.abs(d + 0.5) < 0.01);
 });
+
+test('florbal: společné semínko – hostitel i spoluhráč mají stejné vlastnosti hráčů (předpověď pohybu)', () => {
+  const a = createSim({ noReplay: true }), b = createSim({ noReplay: true }), c = createSim({ noReplay: true });
+  for (const s of [a, b]) s.setupTeams(0, 2, null, 'flb/1234/0/2');
+  c.setupTeams(0, 2, null, 'flb/9999/0/2');
+  a.newMatch({ humans: [0, 1], len: 120, diff: 0.92, seed: 'flb/1234/0/2' });
+  b.demo(); for (const t of b.teams) t.human = true; b.seedSkills('flb/1234/0/2', true);
+  const sig = s => s.teams.flatMap(t => t.roster.map(p => [p.speedF, p.scale, p.skill, p.diffF].map(v => v.toFixed(6)).join())).join('|');
+  assert.equal(sig(a), sig(b));
+  assert.notEqual(a.teams[0].roster.map(p => p.speedF).join(), c.teams[0].roster.map(p => p.speedF).join());
+  // stejná fyzika předpovědi: hráč spoluhráče doběhne na stejné místo jako u hostitele
+  const pa = a.teams[1].roster[3], pb = b.teams[1].roster[3];
+  for (const p of [pa, pb]) { p.x = 0; p.z = 0; p.vx = p.vz = 0; p.f = 0; p.energy = 1; }
+  for (let i = 0; i < 120; i++) { a.predictMove(pa, 5, 2, 1 / 120); b.predictMove(pb, 5, 2, 1 / 120); }
+  assert.ok(Math.hypot(pa.x - pb.x, pa.z - pb.z) < 1e-9 && pa.x > 2);
+});

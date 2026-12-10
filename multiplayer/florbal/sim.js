@@ -58,6 +58,12 @@ const updateScoreUI = () => { if (H.score) H.score(); };
 const teams = [];
 const isH = tid => S.mode === 'play' && !!(teams[tid] && teams[tid].human);
 let PID = 0;
+// online zápas: vlastnosti hráčů (výška, rychlost, forma) se losují ze společného semínka (PIN zápasu),
+// takže je mají hostitel i spoluhráč stejné – spoluhráč pak může přesně předpovídat pohyb svého hráče
+const hashStr = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return h >>> 0; };
+const seededRng = seed => { let a = hashStr(String(seed)); return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+let attrRng = null;
+const ar = (a, b) => attrRng ? a + (b - a) * attrRng() : rand(a, b);
 class Player {
   constructor(team, role, goalie, num, name, noStick = false) {
     this.id = PID++; this.team = team; this.role = role; this.goalie = goalie; this.num = num; this.name = name;
@@ -68,10 +74,10 @@ class Player {
     this.drib = Math.random() * 6; this.bx = -0.24; this.bz = 0.62; this.shot = null; this.rOwn = 0;
     this.block = 0; this.blockCd = 0; this.poke = 0; this.tw = 0; this.oneT = 0;
     this.deke = null; this.dekeCd = 0; this.faked = 0; this.alx = 0;
-    this.scale = rand(0.93, 1.07);
+    this.scale = ar(0.93, 1.07);
     this.m = H.mesh ? H.mesh(team, num, goalie, noStick, name, this.scale) : null;
     // každý hráč jinak rychlý (veteráni o něco pomalejší, vyšší hráči mírně rychlejší)
-    this.speedF = rand(0.94, 1.06) * (team.veterans ? 0.92 : 1) * (0.9 + 0.1 * this.scale);
+    this.speedF = ar(0.94, 1.06) * (team.veterans ? 0.92 : 1) * (0.9 + 0.1 * this.scale);
   }
   // reálné tempo: běžný běh ~5–6 m/s (18–22 km/h), sprint hráče s míčkem i bez ~7–7,5 m/s (≈ 26 km/h), unavený hráč zpomalí
   get maxSpeed() { return (this.goalie ? 3.8 : 5.7) * (this.block > 0 ? 0.3 : 1) * this.speedF * (this.diffF || 1) * (0.88 + 0.12 * this.skill) * (this.goalie ? 1 : 0.76 + 0.24 * this.energy); }
@@ -96,10 +102,11 @@ function buildTeam(def, id, spec) {
   t.coach = H.coach ? H.coach(t, BENCH_X[id]) : null;
   return t;
 }
-function setupTeams(hi, ai, specs) {
+function setupTeams(hi, ai, specs, seed) {
   if (H.teamsOut) H.teamsOut(teams);
   teams.length = 0;
-  teams.push(buildTeam(TEAM_DEFS[hi], 0, specs && specs[0]), buildTeam(TEAM_DEFS[ai], 1, specs && specs[1]));
+  attrRng = seed ? seededRng(seed + '/attr') : null;
+  try { teams.push(buildTeam(TEAM_DEFS[hi], 0, specs && specs[0]), buildTeam(TEAM_DEFS[ai], 1, specs && specs[1])); } finally { attrRng = null; }
   for (const t of teams) seatBench(t);
   rebuildLists();
   if (H.teamsIn) H.teamsIn(teams);
@@ -1441,12 +1448,21 @@ function newMatch(c) {
   for (const t of teams) for (const p of t.roster) {
     p.energy = 1; p.subbing = false; p.shot = null; p.charge = 0;
     p.goals = 0; p.assists = 0;
-    p.skill = rand(0.92, 1.08) * (anyH ? (t.human ? 1.06 : S.diff) : 1);
-    p.diffF = anyH && !t.human ? 0.9 + 0.12 * S.diff : 1;   // Lehká 0.98, Normální 1.01, Těžká 1.05
   }
+  seedSkills(c.seed, anyH);
   startFaceoff();
   if (!S.training) { S.phase = 'intro'; S.phaseT = c.intro ?? 5; }
 }
+// forma hráčů; se semínkem (online) stejná u hostitele i spoluhráče
+function seedSkills(seed, anyH = teams.some(t => t.human)) {
+  const r = seed ? seededRng(seed + '/skill') : () => Math.random();
+  for (const t of teams) for (const p of t.roster) {
+    p.skill = (0.92 + 0.16 * r()) * (anyH ? (t.human ? 1.06 : S.diff) : 1);
+    p.diffF = anyH && !t.human ? 0.9 + 0.12 * S.diff : 1;   // Lehká 0.98, Normální 1.01, Těžká 1.05
+  }
+}
+// předpověď pohybu vlastního hráče u spoluhráče: stejná fyzika jako na hostiteli, jeden hráč, jeden krok
+function predictMove(p, mvx, mvz, dt) { p.manual = true; p.mvx = mvx; p.mvz = mvz; p.deke = null; p.faked = 0; movePlayer(p, dt); }
 // menu: AI × AI na pozadí
 function demo() {
   S.mode = 'menu'; S.training = null; S.paused = false; S.speed = 1; S.period = 1; S.score = [0, 0];
@@ -1528,7 +1544,7 @@ function adoptSnap(o, tSec, log) {
 }
 
 return {
-  S, ball, teams, refs, allPlayers, everyone, REC, isH, step, adoptSnap, setupTeams, teamSpec, newMatch, demo, startFaceoff, faceoffPositions,
+  S, ball, teams, refs, allPlayers, everyone, REC, isH, step, adoptSnap, setupTeams, teamSpec, newMatch, seedSkills, predictMove, demo, startFaceoff, faceoffPositions,
   endReplay, applyReplay, seatBench, rebuildLists, press, release: release_, setMove, clearInput, manualSub, shotAim, passAim, isHumanGoalie,
   encodeSnap, decodeSnap, keyOf, byKey, trainingLabel, PH, dekeOf, startDeke, diveOf,
 };
