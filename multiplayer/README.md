@@ -78,3 +78,7 @@ Ostatní hry a jmenné prostory se nemění.
 - **Místnost:** 2 hráči (domácí, hosté) + diváci, nejvýš 30 lidí; PIN má 4 číslice. Prázdný tým hraje AI.
   Výpadek do 30 s = návrat do zápasu (mezitím za tým hraje AI), obnovení stránky vrátí hráče do místnosti.
 - Testy: `npm test` (`test/florbal.test.mjs`: 2 hráči a 28 diváků, WebSocket i polling, vstupy, výpadek a návrat, podpis výsledku, objem dat).
+
+## Živé šachy (`/sachy`)
+
+Online partie 1 na 1 (`sachy.mjs`). Server ověřuje tahy, měří čas a podepisuje výsledek; `sachy/engine.js` je kopie `js/engine.js` z webu, po změně pravidel je nutné ji zkopírovat. Přihlášení: token druhu `stok` z PHP, výsledek druh `sres`, tajemství `BUM_SECRET`.

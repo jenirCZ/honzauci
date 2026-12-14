@@ -8,6 +8,7 @@ import { games, roomCapacity } from './games.mjs';
 import { attachBum } from './bum.mjs';
 import { attachZima } from './zima.mjs';
 import { attachFlorbal } from './florbal.mjs';
+import { attachSachy } from './sachy.mjs';
 
 const STEP_MS = 1000 / 60;
 const SNAPSHOT_STEP = 3;
@@ -52,6 +53,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
   const zima = attachZima(io, { secret: bumSecret });
   // Florbal 3D: online zápas 1 na 1, jmenný prostor /florbal (stejné tajemství, druh tokenu „ftok“)
   const florbal = attachFlorbal(io, { secret: bumSecret });
+  // Živé šachy: online partie, jmenný prostor /sachy (stejné tajemství, druh tokenu „stok“)
+  const sachy = attachSachy(io, { secret: bumSecret });
   const rooms = new Map();
   let tick = 0;
   let previous = performance.now();
@@ -226,8 +229,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
     }
   }, STEP_MS);
 
-  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); });
-  return { http, io, bum, zima, florbal, close: () => io.close() };
+  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); });
+  return { http, io, bum, zima, florbal, sachy, close: () => io.close() };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
