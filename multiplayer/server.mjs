@@ -9,6 +9,7 @@ import { attachBum } from './bum.mjs';
 import { attachZima } from './zima.mjs';
 import { attachFlorbal } from './florbal.mjs';
 import { attachSachy } from './sachy.mjs';
+import { attachLode } from './lode.mjs';
 
 const STEP_MS = 1000 / 60;
 const SNAPSHOT_STEP = 3;
@@ -55,6 +56,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
   const florbal = attachFlorbal(io, { secret: bumSecret });
   // Živé šachy: online partie, jmenný prostor /sachy (stejné tajemství, druh tokenu „stok“)
   const sachy = attachSachy(io, { secret: bumSecret });
+  // Lodě: online bitvy, jmenný prostor /lode (stejné tajemství, druh tokenu „ltok“)
+  const lode = attachLode(io, { secret: bumSecret });
   const rooms = new Map();
   let tick = 0;
   let previous = performance.now();
@@ -229,8 +232,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
     }
   }, STEP_MS);
 
-  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); });
-  return { http, io, bum, zima, florbal, sachy, close: () => io.close() };
+  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); lode.close(); });
+  return { http, io, bum, zima, florbal, sachy, lode, close: () => io.close() };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

@@ -82,3 +82,7 @@ Ostatní hry a jmenné prostory se nemění.
 ## Živé šachy (`/sachy`)
 
 Online partie 1 na 1 (`sachy.mjs`). Server ověřuje tahy, měří čas a podepisuje výsledek; `sachy/engine.js` je kopie `js/engine.js` z webu, po změně pravidel je nutné ji zkopírovat. Přihlášení: token druhu `stok` z PHP, výsledek druh `sres`, tajemství `BUM_SECRET`.
+
+## Lodě (`/lode`)
+
+Online bitvy 1 na 1 (`lode.mjs`). Server zná obě flotily a rozmístění soupeře do konce bitvy neposílá, vyhodnocuje střely, hlídá čas na tah (45 s, pak vystřelí náhodně) a podepisuje výsledek. `lode/pravidla.js` je kopie `js/pravidla.js` z webu, po změně pravidel je nutné ji zkopírovat. Přihlášení: token druhu `ltok` z PHP, výsledek druh `lres`, tajemství `BUM_SECRET`. S každou střelou dostávají hráči zašifrovaný stav (druh `lsea`), ze kterého PHP umí po výpadku serveru v bitvě pokračovat.
