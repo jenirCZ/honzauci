@@ -208,7 +208,7 @@ test('florbal: kličky A/S/D/W – lidský hráč s míčkem, stav kličky ve sn
     if (sim.S.phase === 'live' && o && o.team.id === 0 && !o.goalie && !o.shot && o.dekeCd <= 0) { sim.teams[0].ctrl = o; p = o; }
   }
   assert.ok(p, 'domácí hráč získal míček');
-  sim.setMove(0, 1, 0, false);
+  sim.setMove(0, Math.cos(p.f), -Math.sin(p.f), false);   // šipka do strany → klička hned po stisku D
   sim.press(0, 'KeyD');
   assert.equal(p.deke?.kind, 'd');
   sim.step(1 / 120);
@@ -298,4 +298,25 @@ test('florbal: společné semínko – hostitel i spoluhráč mají stejné vlas
   for (const p of [pa, pb]) { p.x = 0; p.z = 0; p.vx = p.vz = 0; p.f = 0; p.energy = 1; }
   for (let i = 0; i < 120; i++) { a.predictMove(pa, 5, 2, 1 / 120); b.predictMove(pb, 5, 2, 1 / 120); }
   assert.ok(Math.hypot(pa.x - pb.x, pa.z - pb.z) < 1e-9 && pa.x > 2);
+});
+
+test('florbal: zjednodušené ovládání – mezerník (střela/napadání) a D (kličky)', () => {
+  const sim = createSim({ noReplay: true });
+  sim.setupTeams(0, 1); sim.newMatch({ humans: [0], len: 300, diff: 0.92 });
+  for (let i = 0; i < 20000 && sim.S.phase !== 'live'; i++) sim.step(1 / 120);
+  const p = sim.teams[0].players.find(q => !q.goalie), o = sim.teams[1].players.find(q => !q.goalie);
+  const reset = () => {
+    for (const q of sim.everyone) if (q !== p && !q.goalie) { q.x = -17; q.z = q.team.id ? 8 : -8; q.vx = q.vz = 0; }
+    Object.assign(p, { x: 0, z: 0, f: Math.PI / 2, vx: 0, vz: 0, deke: null, dekeCd: 0, shot: null, charge: 0, stealCd: 0 });
+    sim.clearInput(0); sim.ball.owner = p; sim.ball.intended = null; sim.teams[0].ctrl = p;
+  };
+  const run = s => { for (let i = 0; i < s * 120; i++) sim.step(1 / 120); };
+  reset(); sim.press(0, 'Space'); run(0.05); sim.release(0, 'Space'); assert.equal(p.shot?.kind, 'wrist', 'ťuknutí = rychlá střela');
+  reset(); sim.press(0, 'Space'); run(0.6); sim.release(0, 'Space'); assert.equal(p.shot?.kind, 'slap', 'podržení = příklep');
+  reset(); sim.press(0, 'KeyD'); run(0.05); sim.release(0, 'KeyD'); assert.equal(p.deke?.kind, 'd', 'D bez obránce = klička do strany');
+  reset(); o.x = 2.2; o.z = 0; sim.press(0, 'KeyD'); sim.release(0, 'KeyD'); assert.equal(p.deke?.kind, 'n', 'D proti obránci = prostrčení');
+  reset(); sim.press(0, 'KeyD'); run(0.3); assert.equal(p.deke?.kind, 'w', 'podržené D = široký dribling');
+  reset(); sim.setMove(0, -1, 0, false); sim.press(0, 'KeyD'); assert.equal(p.deke?.kind, 'a', 'D + šipka dozadu = otočka');
+  reset(); sim.ball.owner = o; sim.teams[0].ctrl = p; sim.press(0, 'Space'); assert.equal(sim.teams[0].in.fDown, true, 'mezerník bez míčku = napadání');
+  sim.release(0, 'Space'); assert.equal(sim.teams[0].in.fDown, false); assert.equal(p.shot, null, 'po puštění se nestřílí');
 });

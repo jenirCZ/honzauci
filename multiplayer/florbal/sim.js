@@ -48,7 +48,7 @@ export const TEAM_DEFS = [
   { name: 'FC Real Meziříčko', short: 'MEZIŘÍČKO', c1: 0x0f8b8d, c2: '#ffffff', c3: 0x0b3c49, sock: 0x0f8b8d, accent: '#f4d35e', gk: 0xf4d35e, gkText: '#0b3c49', css: '#22b8bb', generated: true },
 ];
 const NOSOUND = { hit() {}, cheer() {}, board() {}, post() {}, whistle() {}, horn() {} };
-const newInput = () => ({ mv: [0, 0], aim: [0, 0], sprint: false, space: false, charging: false, chargeT: 0, fDown: false, fT: 0 });
+const newInput = () => ({ mv: [0, 0], aim: [0, 0], sprint: false, space: false, charging: false, chargeT: 0, fDown: false, fT: 0, fKey: '', dDown: false, dT: 0 });
 
 export function createSim(H = {}) {
 const sound = H.sound || NOSOUND;
@@ -329,6 +329,20 @@ function nearestOpp(p, maxD = 4) {
   return best;
 }
 const latOf = (p, x, z) => x * Math.cos(p.f) - z * Math.sin(p.f);     // boční složka vůči hráči (+ = jeho levá)
+// jedna klávesa na kličky (D): směr šipky vůči natočení hráče → dozadu otočka, do strany klička na tu stranu, jinak null (rozhodne autoDeke)
+function arrowDeke(p, mv) {
+  const lat = latOf(p, mv[0], mv[1]), fwd = mv[0] * Math.sin(p.f) + mv[1] * Math.cos(p.f);
+  return fwd < -0.6 ? ['a', 0] : Math.abs(lat) > 0.3 ? ['d', Math.sign(lat)] : null;
+}
+// bez šipky do strany: obránce přímo před hráčem → prostrčení, jinak klička do strany (od obránce); ne těsně před brankou, míček by sebral brankář
+function autoDeke(p) {
+  const o = nearestOpp(p, 2.8);
+  if (o) {
+    const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 1, front = (dx * Math.sin(p.f) + dz * Math.cos(p.f)) / d;
+    if (d > 1.25 && front > 0.6 && Math.abs(latOf(p, dx, dz)) < 0.7 && o.x * p.team.dir < GOAL_X - 4.5) return 'n';
+  }
+  return 'd';
+}
 function startDeke(p, kind, side) {
   if (ball.owner !== p || p.goalie || p.shot || p.charge > 0.04 || p.deke || p.dekeCd > 0 || S.phase !== 'live') return false;
   const o = nearestOpp(p);
@@ -690,6 +704,11 @@ function qPass(p) {
 function humanControl(t, dt) {
   const p = t.ctrl, input = t.in; if (!p) return;
   t.aimT = (t.aimT || 0) - dt;
+  if (input.dDown && (input.dT += dt) >= 0.18) { input.dDown = false; if (!input.charging) startDeke(p, 'w', 0); }   // podržené D = široký dribling
+  if (input.charging && ball.owner && ball.owner !== p) {                // o míček jsem při nápřahu přišel → držený mezerník rovnou napadá
+    input.charging = false; input.fDown = true; input.fT = 0; input.fKey = 'Space';
+    for (const q of t.players) if (!q.shot) q.charge = 0;
+  }
   if (p.oneT > 0 && !p.oneTC) p.charge = Math.min(0.65, p.charge + dt * 3);   // nápřah při čekání na přihrávku (u C bez nápřahu)
   if (ball.intended === p && !ball.owner) { p.manual = false; return; }   // adresát přihrávky si pro míček dojede sám
   if (input.space && ball.owner !== p && !input.charging && ball.owner && ball.owner.team !== p.team && Math.hypot(p.x - ball.x, p.z - ball.z) < 1.4) pokeCheck(p);
@@ -697,7 +716,7 @@ function humanControl(t, dt) {
   t.passTarget = ball.owner === p ? passAim(p).r : gk ? (gk.throwTo || passAim(gk).r || bestPass(gk)) : null;
   if (input.fDown) input.fT += dt;
   if (input.fDown && input.fT >= 0.2 && ball.owner !== p) {
-    // držím F: hráč sám napadá soupeře s míčkem a vypichuje; když ten napřahuje ke střele, klekne do bloku
+    // držím mezerník (nebo E): hráč sám napadá soupeře s míčkem a vypichuje; když ten napřahuje ke střele, klekne do bloku
     const c = ball.owner, tx = c ? c.x : ball.x, tz = c ? c.z : ball.z, d = Math.hypot(tx - p.x, tz - p.z);
     p.manual = true;
     if (c && c.team !== p.team && (c.shot || c.charge > 0.04) && d < 6) { p.block = Math.max(p.block, 0.25); p.mvx = p.mvz = 0; return; }
@@ -1379,45 +1398,54 @@ function press(tid, code) {
   if (code === 'Space') {
     if (ball.owner === p) { input.charging = true; input.chargeT = 0; }
     else if (ball.intended === p && !ball.owner) { p.oneT = 1.2; p.oneTC = false; }   // střela z první: vystřelí hned po přijetí přihrávky
-    else pokeCheck(p);
+    else { pokeCheck(p); input.fDown = true; input.fT = 0; input.fKey = code; }   // ťuk = vypíchnutí hned, podržení = napadání
   }
-  if (code === 'KeyE') { input.fDown = true; input.fT = 0; }
+  if (code === 'KeyE') { input.fDown = true; input.fT = 0; input.fKey = code; }
   // C: rychlá střela zápěstím – bez nápřahu, míček jen krátce stáhne a hned vystřelí
   if (code === 'KeyC' && ball.intended === p && !ball.owner) { p.oneT = 1.2; p.oneTC = true; }   // C před přijetím: rychlá střela z první
-  if (code === 'KeyC' && ball.owner === p && !input.charging && !p.shot) {
-    const A = shotAim(p, 0.5);
-    startShot(p, 0.8, A.z, A.h, 0.09, 'wrist'); p.shot.down = 0.09; p.shot.human = true;
+  if (code === 'KeyC' && ball.owner === p && !p.shot) { input.charging = false; p.charge = 0; quickShot(p); }   // i během nápřahu (ťuknutí mezerníku od spoluhráče online)
+  // D s míčkem: jedna klávesa na všechny kličky (se šipkou hned, bez ní se čeká, jestli ji hráč podrží)
+  if (code === 'KeyD' && ball.owner === p && !input.charging) {
+    const k = arrowDeke(p, input.mv);
+    if (k) startDeke(p, k[0], k[1]); else { input.dDown = true; input.dT = 0; }
   }
-  // A/S/D/W s míčkem: otočka, široký dribling, klička, prostrčení (D a S: strana podle šipek, jinak od obránce)
-  if ((code === 'KeyA' || code === 'KeyS' || code === 'KeyD' || code === 'KeyW') && ball.owner === p && !input.charging) {
-    const kind = { KeyA: 'a', KeyS: 'w', KeyD: 'd', KeyW: 'n' }[code];
+  // A/S/W: původní klávesy pro konkrétní kličku (otočka, široký dribling, prostrčení)
+  if ((code === 'KeyA' || code === 'KeyS' || code === 'KeyW') && ball.owner === p && !input.charging) {
+    const kind = { KeyA: 'a', KeyS: 'w', KeyW: 'n' }[code];
     const lat = latOf(p, input.mv[0], input.mv[1]);
-    startDeke(p, kind, (kind === 'd' || kind === 'w') && Math.abs(lat) > 0.3 ? Math.sign(lat) : 0);
-  }   // obranný zákrok: ťuk = vypíchnutí, podržení = napadání
+    startDeke(p, kind, kind === 'w' && Math.abs(lat) > 0.3 ? Math.sign(lat) : 0);
+  }
   // Q: s míčkem přihrávka směrem, který míří šipky; bez míčku přepnutí hráče
   if (code === 'KeyQ') { if (ball.owner === p) qPass(p); else cycleSwitch(t, p); }
+}
+// rychlá střela zápěstím (ťuknutí mezerníku nebo C)
+function quickShot(p) {
+  const A = shotAim(p, 0.5);
+  startShot(p, 0.8, A.z, A.h, 0.09, 'wrist'); p.shot.down = 0.09; p.shot.human = true;
 }
 function release_(tid, code) {
   const t = teams[tid]; if (!t) return;
   const input = t.in;
   if (code === 'Space') input.space = false;
-  if (code === 'KeyE' && input.fDown) {
+  if (code === 'KeyD' && input.dDown) {
+    input.dDown = false;
+    const p = t.ctrl;
+    if (p && ball.owner === p && !input.charging && S.phase === 'live' && isH(tid)) { const k = arrowDeke(p, input.mv) || [autoDeke(p), 0]; startDeke(p, k[0], k[1]); }
+  }
+  if (input.fDown && code === input.fKey) {
     input.fDown = false;
     const p = t.ctrl;
-    if (p && input.fT < 0.2 && ball.owner !== p && S.phase === 'live' && isH(tid)) pokeCheck(p);
+    if (code === 'KeyE' && p && input.fT < 0.2 && ball.owner !== p && S.phase === 'live' && isH(tid)) pokeCheck(p);
   }
   if (code === 'Space' && input.charging) {
     input.charging = false;
     const p = t.ctrl;
     if (p && ball.owner === p && S.phase === 'live' && isH(tid)) {
       const slap = input.chargeT >= 0.22;
-      const power = slap ? clamp(0.6 + (input.chargeT - 0.2) / 0.8 * 0.4, 0.6, 1) : 0.62;
-      const A = shotAim(p, slap ? 0.15 + power * 0.75 : 0.4);
-      if (!p.shot) {
-        if (slap) startShot(p, power, A.z, A.h, p.charge < 0.25 ? 0.12 : 0);
-        else startShot(p, power, A.z, A.h, 0.3, 'wrist');
-        p.shot.human = true;
-      }
+      if (!p.shot && slap) {
+        const power = clamp(0.6 + (input.chargeT - 0.2) / 0.8 * 0.4, 0.6, 1), A = shotAim(p, 0.15 + power * 0.75);
+        startShot(p, power, A.z, A.h, p.charge < 0.25 ? 0.12 : 0); p.shot.human = true;
+      } else if (!p.shot) quickShot(p);
     }
     if (p && !p.shot) p.charge = 0;
   }
@@ -1546,6 +1574,6 @@ function adoptSnap(o, tSec, log) {
 return {
   S, ball, teams, refs, allPlayers, everyone, REC, isH, step, adoptSnap, setupTeams, teamSpec, newMatch, seedSkills, predictMove, demo, startFaceoff, faceoffPositions,
   endReplay, applyReplay, seatBench, rebuildLists, press, release: release_, setMove, clearInput, manualSub, shotAim, passAim, isHumanGoalie,
-  encodeSnap, decodeSnap, keyOf, byKey, trainingLabel, PH, dekeOf, startDeke, diveOf,
+  encodeSnap, decodeSnap, keyOf, byKey, trainingLabel, PH, dekeOf, startDeke, arrowDeke, diveOf,
 };
 }
