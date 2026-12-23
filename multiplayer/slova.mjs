@@ -69,7 +69,6 @@ export function attachSlova(io, { secret = '', graceMs = GRACE_MS } = {}) {
       if (t === 'leave') { leave(true); return emit(socket, { t: 'bye' }); }
       if (!r) return; const i = seat(r, user.id); if (i < 0 || r.p[i].sock !== socket) return;
       if (t === 'slovo') return r.z.slovo(i, m.s, m.z, m.n);
-      if (t === 'blok') return r.z.blok(i, m.off);
       if (t === 'again' && r.stav === 'konec') { r.more[i] = true; if (r.more[0] && r.more[1] && r.p[0].sock && r.p[1].sock) return start(r); return lide(r); }
       if (t === 'emo' && Number.isInteger(m.e) && m.e >= 0 && m.e < EMO) { if (now() - (socket.data.emo || 0) < 1200) return; socket.data.emo = now(); return all(r, { t: 'emo', by: i, e: m.e }); }
     });

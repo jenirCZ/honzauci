@@ -46,14 +46,13 @@ export function nastaveni(o = {}, bot = false) {
 // síla podle délky slova; zlaté písmeno se počítá jako jedno navíc
 export const SILA = [0, 0, 4, 7, 11, 16, 22, 29, 37, 46, 56, 66, 78, 90];
 export const hodnota = w => w ? w.len + (w.zlate ? 1 : 0) : 0;
-// okno pro obranu v ms od ideálního okamžiku: vlastní delší slovo pomáhá, soupeřovo ho zužuje
-export function okno(utok, obrana, strela) { const g = Math.max(75, Math.min(270, 165 + 17 * obrana - 13 * utok)) * (strela ? .7 : 1); return [Math.round(g * .42), Math.round(g)]; }
-// 2 = dokonalý blok, 1 = částečný, 0 = zásah
-export const kvalita = (off, w) => typeof off === 'number' && isFinite(off) ? Math.abs(off) <= w[0] ? 2 : Math.abs(off) <= w[1] ? 1 : 0 : 0;
+// obrana rozhoduje sama: 2 = úplné vykrytí, 1 = částečné, 0 = zásah. Delší vlastní slovo šanci zvyšuje, delší soupeřovo snižuje. x = náhoda 0–1
+export function sance(utok, obrana) { const d = obrana - utok, m = (v, a, b) => Math.max(a, Math.min(b, v)); return [m(.2 + .025 * d, .06, .3), m(.32 + .03 * d, .14, .42)]; }
+export const vykryti = (utok, obrana, x) => { const [d, c] = sance(utok, obrana); return x < d ? 2 : x < d + c ? 1 : 0; };
 
 export const BOTI = [
-  { jmeno: 'Lehký', od: 2, do: 4, nic: .14, dok: .05, cast: .22 }, { jmeno: 'Střední', od: 4, do: 5, nic: .05, dok: .12, cast: .36 },
-  { jmeno: 'Těžký', od: 5, do: 7, nic: .01, dok: .24, cast: .42 }, { jmeno: 'Mistr', od: 7, do: 12, nic: 0, dok: .36, cast: .42 }];
+  { jmeno: 'Lehký', od: 2, do: 4, nic: .14 }, { jmeno: 'Střední', od: 4, do: 5, nic: .05 },
+  { jmeno: 'Těžký', od: 5, do: 7, nic: .01 }, { jmeno: 'Mistr', od: 7, do: 12, nic: 0 }];
 export function botSlovo(sl, rack, volna, u, rnd = Math.random) {
   const b = BOTI[u]; if (rnd() < b.nic) return ''; const W = sl.slozitelna(rack, volna); if (!W.length) return ''; let c = W.filter(w => w.length >= b.od && w.length <= b.do);
   if (u === 3) { const m = Math.max(...W.map(w => w.length)); c = W.filter(w => w.length >= m - (rnd() < .35 ? 1 : 0)); } else if (!c.length) { const m = W.filter(w => w.length < b.od); c = m.length ? m : W; }
@@ -61,7 +60,7 @@ export function botSlovo(sl, rack, volna, u, rnd = Math.random) {
 }
 
 // časy fází v ms (počítají se i s animací v prohlížeči)
-export const T = { start: 3400, odhal: 3900, akce: 3300, prihraj: 3000, konec: 900, navic: 1300 };
+export const T = { start: 3400, odhal: 3900, akce: 3300, prihraj: 3000, konec: 900, navic: 1300, naprah: 1000 };
 
 // Jedna partie dvou hráčů. posli(i, zprava) doručuje hráči i, i = -1 oběma. tik() se volá zhruba po 50 ms.
 export class Zapas {
@@ -103,13 +102,12 @@ export class Zapas {
   dalsi() {
     const a = this.fronta.shift(); if (!a) return this.zaver();
     if (a.typ === 'hra') { this.posli(-1, { t: 'hra', ...a }); return this.po(T.prihraj + (a.od !== a.na ? 900 : 0), () => this.dalsi()); }
-    const i = a.kdo, v = this.slova.map(hodnota), w = okno(v[i], v[1 - i], this.sport), za = 1150 + Math.floor(this.rnd() * 550);
-    this.utok = { kdo: i, w, sila: SILA[v[i]] ?? 90 }; this.f = 'utok'; this.posli(-1, { t: 'utok', kdo: i, len: this.slova[i].len, hod: v[i], sila: this.utok.sila, w, za });
-    if (this.bot === 1 - i) { const b = BOTI[this.uroven], x = this.rnd(), off = x < b.dok ? 0 : x < b.dok + b.cast * (this.sport ? .6 : 1) ? w[1] - 1 : 9999; this.po(za + 40, () => this.zasah(off)); } else this.po(za + T.navic, () => this.zasah(null));
+    const i = a.kdo, v = this.slova.map(hodnota);
+    this.utok = { kdo: i, sila: SILA[v[i]] ?? 90, q: vykryti(v[i], v[1 - i], this.rnd()) }; this.f = 'utok'; this.posli(-1, { t: 'utok', kdo: i, len: this.slova[i].len, hod: v[i], sila: this.utok.sila, za: T.naprah });
+    this.po(T.naprah, () => this.zasah());
   }
-  blok(i, off) { if (this.f !== 'utok' || !this.utok || this.utok.kdo === i || this.bot === i) return; this.zasah(Number(off)); }
-  zasah(off) {
-    const u = this.utok; if (!u) return; this.utok = null; this.f = 'boj'; const o = 1 - u.kdo, q = kvalita(off, u.w); if (q) this.stat[o].blok++; let dmg = 0, gol = false;
+  zasah() {
+    const u = this.utok; if (!u) return; this.utok = null; this.f = 'boj'; const o = 1 - u.kdo, q = u.q; if (q) this.stat[o].blok++; let dmg = 0, gol = false;
     if (this.sport) { gol = q === 0; if (gol) { this.body[u.kdo]++; this.poz = 0; } else this.poz = u.kdo ? -1 : 1; if (gol && this.body[u.kdo] >= this.max) this.fronta = []; }
     else { dmg = q === 2 ? 0 : q === 1 ? Math.ceil(u.sila / 2) : u.sila; this.body[o] = Math.max(0, this.body[o] - dmg); if (!this.body[o]) this.fronta = []; }
     this.posli(-1, { t: 'zasah', kdo: u.kdo, q, dmg, gol, body: [...this.body], poz: this.poz }); this.po(T.akce + (gol ? 900 : 0), () => this.dalsi());
