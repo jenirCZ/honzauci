@@ -1,6 +1,6 @@
 // =====================================================================
 //  SOUBOJ SLOV – pravidla (společná pro prohlížeč i živý server)          Autor: Mgr. Jan Liška
-//  Slovnik = hledání v 1,98 mil. slov, Zapas = jediný zdroj stavu partie. Stejná třída řídí hru proti počítači,
+//  Slovnik = hledání v 2,1 mil. slov, Zapas = jediný zdroj stavu partie. Stejná třída řídí hru proti počítači,
 //  online zápas na serveru i záložní spojení, takže se pravidla nikde neopisují.
 // =====================================================================
 export const PROTOKOL = 1;

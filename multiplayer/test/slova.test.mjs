@@ -17,7 +17,7 @@ async function boot(t) {
   return { srv, join };
 }
 test('slova: slovník, nabídka písmen, okno obrany', () => {
-  assert.equal(sl.najdi('kocka', true), 'kočka'); assert.equal(sl.najdi('kocka', false), null); assert.equal(sl.najdi('kočka', false), 'kočka'); for (const x of ['', 'a', 'qqq', 'k1', 'hovno']) assert.equal(sl.najdi(x, true), null);
+  assert.equal(sl.najdi('kocka', true), 'kočka'); assert.equal(sl.najdi('kocka', false), null); assert.equal(sl.najdi('kočka', false), 'kočka'); for (const x of ['', 'a', 'qqq', 'k1', 'hovno']) assert.equal(sl.najdi(x, true), null); for (const x of ['jana', 'janě', 'janov', 'janově', 'petr', 'praha', 'brno']) assert.equal(sl.najdi(x, false), x); assert.equal(sl.najdi('novák', false), null); assert.ok(!sl.slozitelna('janovpetrbrno', true).includes('janov'));
   for (const n of [8, 10, 12]) for (const v of [true, false]) for (let i = 0; i < 40; i++) { const r = sl.nabidka(n, v); assert.equal(r.length, n); const W = sl.slozitelna(r, v); assert.ok(W.some(w => w.length >= 5)); for (const w of W.slice(0, 5)) assert.ok(jdeSlozit(v ? bezHacku(w) : w, r) && sl.najdi(w, v)); }
   for (const i of [0, 1]) assert.ok(sance(9, 3)[i] < sance(3, 9)[i]); assert.deepEqual([vykryti(6, 6, 0), vykryti(6, 6, .3), vykryti(6, 6, .99)], [2, 1, 0]); for (let u = 2; u < 14; u++) for (let o = 0; o < 14; o++) { const [d, c] = sance(u, o); assert.ok(d > 0 && c > 0 && d + c < .75); }
   assert.deepEqual(nastaveni({ rezim: 'constructor', pismen: 99, cas: 0 }), { rezim: 'rytiri', pismen: 10, cas: 45, delka: 1, volna: true }); assert.equal(nastaveni({ cas: 0 }, true).cas, 0);
