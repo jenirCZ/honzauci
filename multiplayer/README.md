@@ -86,3 +86,7 @@ Online partie 1 na 1 (`sachy.mjs`). Server ověřuje tahy, měří čas a podepi
 ## Lodě (`/lode`)
 
 Online bitvy 1 na 1 (`lode.mjs`). Server zná obě flotily a rozmístění soupeře do konce bitvy neposílá, vyhodnocuje střely, hlídá čas na tah (45 s, pak vystřelí náhodně) a podepisuje výsledek. `lode/pravidla.js` je kopie `js/pravidla.js` z webu, po změně pravidel je nutné ji zkopírovat. Přihlášení: token druhu `ltok` z PHP, výsledek druh `lres`, tajemství `BUM_SECRET`. S každou střelou dostávají hráči zašifrovaný stav (druh `lsea`), ze kterého PHP umí po výpadku serveru v bitvě pokračovat.
+
+## Frontline 1944 (`/front`)
+
+Online taktická střílečka pro až 30 hráčů v místnosti s PINem (`front.mjs`). Server je jediný zdroj stavu zápasu: kola (příprava 6 s, kolo 105 s, nákup 25 s), ekonomika jako v CS, nákup, zdraví a vesty, nálož (položení 3 s, zneškodnění 7 s / 3,5 s se sadou, výbuch za 40 s), zbraně na zemi a skóre. Prohlížeč posílá polohu 20× za s (server hlídá rychlost a hranice mapy) a výstřely; zásah server uzná, jen když paprsek výstřelu míjí cíl v jeho nedávné poloze do ~1 m, a hlídá kadenci, náboje i dostřel nože. Polohy ostatních chodí jako binární snímky (Int16, 9 čísel na hráče) 20× za s a klient je interpoluje se zpožděním ~110 ms. `front/wdata.js` a `front/mapdata.js` jsou kopie `js/wdata.js` a `js/mapdata.js` z webu hry – po změně zbraní nebo mapy je nutné je zkopírovat. Přihlášení: token druhu `frtok` z PHP, výsledek druh `frres`, tajemství `BUM_SECRET`. Když herní server neběží, hra nabídne hru proti botům (živá přestřelka přes PHP není možná).

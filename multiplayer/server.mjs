@@ -10,6 +10,7 @@ import { attachZima } from './zima.mjs';
 import { attachFlorbal } from './florbal.mjs';
 import { attachSachy } from './sachy.mjs';
 import { attachLode } from './lode.mjs';
+import { attachFront } from './front.mjs';
 
 const STEP_MS = 1000 / 60;
 const SNAPSHOT_STEP = 3;
@@ -58,6 +59,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
   const sachy = attachSachy(io, { secret: bumSecret });
   // Lodě: online bitvy, jmenný prostor /lode (stejné tajemství, druh tokenu „ltok“)
   const lode = attachLode(io, { secret: bumSecret });
+  // Frontline 1944: online střílečka, jmenný prostor /front (stejné tajemství, druh tokenu „frtok“)
+  const front = attachFront(io, { secret: bumSecret });
   const rooms = new Map();
   let tick = 0;
   let previous = performance.now();
@@ -232,8 +235,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
     }
   }, STEP_MS);
 
-  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); lode.close(); });
-  return { http, io, bum, zima, florbal, sachy, lode, close: () => io.close() };
+  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); lode.close(); front.close(); });
+  return { http, io, bum, zima, florbal, sachy, lode, front, close: () => io.close() };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
