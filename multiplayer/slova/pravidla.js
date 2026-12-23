@@ -36,7 +36,7 @@ export class Slovnik {
 export function jdeSlozit(s, rack) { const r = [...rack]; for (const c of s) { const i = r.indexOf(c); if (i < 0) return false; r.splice(i, 1); } return true; }
 
 // ---- režimy a nastavení
-export const REZIMY = { rytiri: 'boj', carodejove: 'boj', pirati: 'boj', vesmir: 'boj', fotbal: 'sport', hokej: 'sport' };
+export const REZIMY = { rytiri: 'boj', carodejove: 'boj', cepele: 'boj', pirati: 'boj', vesmir: 'boj', fotbal: 'sport', hokej: 'sport' };
 export const VOLBY = { pismen: [8, 10, 12], cas: [0, 20, 30, 45, 60], delka: [0, 1, 2] };
 const ZIVOTY = [50, 80, 130], GOLY = [2, 3, 5], KOL = [8, 12, 18];   // zápas končí nejpozději po KOL kolech, pak rozhoduje stav
 export function nastaveni(o = {}, bot = false) {
