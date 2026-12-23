@@ -85,3 +85,14 @@ test('frontline: nálož – položení, zneškodnění; cizí token; 30 hráč�
   const before = srv.front.stats.out; await wait(1000); const perClient = (srv.front.stats.out - before) / 30;
   assert.ok(perClient < 12000, 'objem snímků ' + perClient);
 });
+
+test('frontline: mapa místnosti (Saint-Aubin) – spawny a místa podle mapy', async t => {
+  const { srv, join } = await boot(t), a = await join('f_m', 'Mapa'), b = await join('f_n', 'Nina');
+  a.say('create', { map: 'bocage' }); const room = await a.until(m => m.t === 'room'); assert.equal(room.map, 'bocage');
+  b.say('join', { pin: room.pin }); const rb = await b.until(m => m.t === 'room' && m.p.length === 2); assert.equal(rb.map, 'bocage');
+  a.say('start', { win: 5 }); const r1 = await a.until(m => m.t === 'round' && m.n === 1);
+  const R = srv.front.rooms.get(room.pin), att = [...R.p.values()].find(p => p.team === 'att'), def = [...R.p.values()].find(p => p.team === 'def');
+  assert.ok(att.pos[2] > 65, 'útočníci na jihu Saint-Aubin: ' + att.pos[2]); assert.ok(def.pos[2] < -60, 'obránci na severu: ' + def.pos[2]);
+  // neznámá mapa -> Valmont
+  const c = await join('f_o', 'Olga'); c.say('create', { map: '../../x' }); const rc = await c.until(m => m.t === 'room'); assert.equal(rc.map, 'valmont');
+});

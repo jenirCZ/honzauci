@@ -6,7 +6,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { verifyPayload, signPayload } from './bum.mjs';
 import { WEAPONS, PISTOL, CATS, GEAR } from './front/wdata.js';
-import { SPAWNS, SITES, SITE_R } from './front/mapdata.js';
+import { MAPDATA, SITE_R } from './front/mapdata.js';
 
 export const PROTOCOL = 1;
 const MAX_ROOMS = 20, MAX_PEOPLE = 32, GRACE_MS = 30_000, TICK_MS = 50;
@@ -31,11 +31,12 @@ export function attachFront(io, { secret = '', graceMs = GRACE_MS } = {}) {
   const all = (r, m, except) => { for (const p of r.p.values()) if (p.sock && p !== except) p.sock.emit('m', m); };
 
   // ---------------------------------------------------------------- místnost
-  function create() {
+  function create(map) {
     if (rooms.size >= MAX_ROOMS) return null;
     let pin; do pin = String(randomInt(1000, 10000)); while (rooms.has(pin));
     const r = { pin, p: new Map(), sid: 1, state: 'wait', t: 0, n: 0, score: { att: 0, def: 0 }, loss: { att: 0, def: 0 }, win: 8, host: null,
       bomb: { state: 'none' }, drops: [], dropId: 1, nades: new Map(), nadeId: 1, gid: randomBytes(8).toString('hex'), started: now(), created: now(), shotSeq: 0 };
+    r.map = MAPDATA[map] ? map : 'valmont'; r.M = MAPDATA[r.map];
     rooms.set(pin, r); return r;
   }
   const team = (r, t) => [...r.p.values()].filter(p => p.team === t);
@@ -49,7 +50,7 @@ export function attachFront(io, { secret = '', graceMs = GRACE_MS } = {}) {
     return p;
   }
   function spawnPos(r, p) {
-    const list = team(r, p.team), i = Math.max(0, list.indexOf(p)), S = SPAWNS[p.team], s = S[i % S.length], ring = Math.floor(i / S.length);
+    const list = team(r, p.team), i = Math.max(0, list.indexOf(p)), S = r.M.spawns[p.team], s = S[i % S.length], ring = Math.floor(i / S.length);
     return [s[0] + (ring ? (ring % 2 ? 1.3 : -1.3) * Math.ceil(ring / 2) : 0), 0, s[1] + (ring ? 0.6 : 0)];
   }
   function loadout(p, full) {
@@ -66,7 +67,7 @@ export function attachFront(io, { secret = '', graceMs = GRACE_MS } = {}) {
   const sendMe = p => emit(p.sock, me(p));
   const roster = r => [...r.p.values()].map(p => ({ s: p.sid, nick: p.nick, team: p.team, k: p.k, d: p.d, alive: p.alive, on: !!p.sock, money: p.money, w: p.primary || p.pistol }));
   const left = r => Math.max(0, r.t - now());
-  const view = (r, p) => ({ t: 'room', pin: r.pin, you: p ? p.sid : 0, hs: (r.p.get(r.host) || {}).sid || 0, state: r.state, n: r.n, score: r.score, win: r.win, left: left(r), p: roster(r),
+  const view = (r, p) => ({ t: 'room', pin: r.pin, map: r.map, you: p ? p.sid : 0, hs: (r.p.get(r.host) || {}).sid || 0, state: r.state, n: r.n, score: r.score, win: r.win, left: left(r), p: roster(r),
     bomb: bombView(r), drops: r.drops.map(dropView), save: r.save || null });
   const bombView = r => { const b = r.bomb; return { state: b.state, carrier: b.carrier ? b.carrier.sid : 0, pos: b.pos || null, site: b.site || '', left: b.state === 'planted' ? Math.max(0, b.until - now()) : 0, defuser: b.defuser ? b.defuser.sid : 0 }; };
   const dropView = d => ({ i: d.i, w: d.w, p: d.p });
@@ -174,7 +175,7 @@ export function attachFront(io, { secret = '', graceMs = GRACE_MS } = {}) {
     if (!p.alive || !live(p)) return false;
     if (r.state === 'wait') return true;
     if (!(r.state === 'freeze' || (r.state === 'live' && now() - r.liveAt < BUY_TIME * 1000))) return false;
-    const S = SPAWNS[p.team]; let cx = 0, cz = 0; for (const [x, z] of S) { cx += x; cz += z; } cx /= S.length; cz /= S.length;
+    const S = r.M.spawns[p.team]; let cx = 0, cz = 0; for (const [x, z] of S) { cx += x; cz += z; } cx /= S.length; cz /= S.length;
     return Math.hypot(p.pos[0] - cx, p.pos[2] - cz) < 16;
   }
   function buy(r, p, id) {
@@ -226,7 +227,7 @@ export function attachFront(io, { secret = '', graceMs = GRACE_MS } = {}) {
     socket.on('m', m => {
       if (flood(60) || !m || typeof m !== 'object') return;
       const t = m.t; let r = mine();
-      if (t === 'create') { leave(true); r = create(); if (!r) return err('Herní server je teď plný, zkus to za chvíli.'); const p = newPlayer(r, user, socket); r.p.set(user.id, p); return enter(r, p); }
+      if (t === 'create') { leave(true); r = create(typeof m.map === 'string' ? m.map : 'valmont'); if (!r) return err('Herní server je teď plný, zkus to za chvíli.'); const p = newPlayer(r, user, socket); r.p.set(user.id, p); return enter(r, p); }
       if (t === 'join') {
         const pin = String(m.pin ?? '').replace(/\D/g, '').slice(0, 6), q = rooms.get(pin);
         if (!q) return emit(socket, { t: 'missing', msg: 'Místnost s tímto PINem neexistuje.' });
@@ -342,16 +343,16 @@ export function attachFront(io, { secret = '', graceMs = GRACE_MS } = {}) {
       p.lastW = 'grenade'; damage(r, v, 105 * Math.pow(1 - Math.min(dd, 11) / 11, 1.4), p, 'b', m.p);
     }
   }
-  function siteAt(pos) { for (const k of ['A', 'B']) if (Math.hypot(pos[0] - SITES[k][0], pos[2] - SITES[k][1]) < SITE_R + 0.4 && pos[1] < 1.2) return k; return null; }
+  function siteAt(r, pos) { const SITES = r.M.sites; for (const k of ['A', 'B']) if (Math.hypot(pos[0] - SITES[k][0], pos[2] - SITES[k][1]) < SITE_R + 0.4 && pos[1] < 1.2) return k; return null; }
   // nálož: prohlížeč posílá „držím F“ asi 6× za s, server měří čas sám
   function act(r, p, m) {
     if (r.state !== 'live') return; const t = now();
     if (!p.act || p.act.k !== m.k || t - p.act.last > 450) p.act = { k: m.k, start: t, last: t };
     p.act.last = t; const held = t - p.act.start;
     if (m.k === 'plant') {
-      if (!p.hasBomb || !siteAt(p.pos)) { p.act = null; return; }
+      if (!p.hasBomb || !siteAt(r, p.pos)) { p.act = null; return; }
       if (held >= PLANT_TIME * 1000 - 120) {
-        p.hasBomb = false; p.act = null; const site = siteAt(p.pos);
+        p.hasBomb = false; p.act = null; const site = siteAt(r, p.pos);
         r.bomb = { state: 'planted', pos: [+(p.pos[0] - Math.sin(p.yaw) * 0.5).toFixed(2), +p.pos[1].toFixed(2), +(p.pos[2] - Math.cos(p.yaw) * 0.5).toFixed(2)], site, until: t + BOMB_TIME * 1000, by: p };
         addMoney(p, 300); sendMe(p); sendBomb(r);
       }
