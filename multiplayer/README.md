@@ -90,3 +90,13 @@ Online bitvy 1 na 1 (`lode.mjs`). Server zná obě flotily a rozmístění soupe
 ## Frontline 1944 (`/front`)
 
 Online taktická střílečka pro až 30 hráčů v místnosti s PINem (`front.mjs`). Server je jediný zdroj stavu zápasu: kola (příprava 6 s, kolo 105 s, nákup 25 s), ekonomika jako v CS, nákup, zdraví a vesty, nálož (položení 3 s, zneškodnění 7 s / 3,5 s se sadou, výbuch za 40 s), zbraně na zemi a skóre. Prohlížeč posílá polohu 20× za s (server hlídá rychlost a hranice mapy) a výstřely; zásah server uzná, jen když paprsek výstřelu míjí cíl v jeho nedávné poloze do ~1 m, a hlídá kadenci, náboje i dostřel nože. Polohy ostatních chodí jako binární snímky (Int16, 9 čísel na hráče) 20× za s a klient je interpoluje se zpožděním ~110 ms. `front/wdata.js` a `front/mapdata.js` jsou kopie `js/wdata.js` a `js/mapdata.js` z webu hry – po změně zbraní nebo mapy je nutné je zkopírovat. Přihlášení: token druhu `frtok` z PHP, výsledek druh `frres`, tajemství `BUM_SECRET`. Když herní server neběží, hra nabídne hru proti botům (živá přestřelka přes PHP není možná).
+
+## FyziQ, hry pro třídu (`/fyziq`)
+
+Šest opakovacích her s otázkami pro web FyziQ. Pravidla, body i vyhodnocení počítá server v `fyziq/hry-jadro.js`. Stejný soubor používá i web (hra nanečisto a záložní spojení), proto se musí měnit na obou místech současně.
+
+- Token: PHP na webu podepíše HMAC-SHA256 druh `fqtok`, platí 10 minut. Tajemství je stejné jako u ostatních her, `BUM_SECRET` v prostředí Renderu.
+- Všechny zprávy chodí v události `m`. Učitel: `zaloz`, `ucitel` (návrat do místnosti), `otazky`, `start`, `pauza`, `dal`, `konec`, `znovu`. Žák: `pripoj`, `odp`, `vol`, `cil`, `kup`, `dal`.
+- PIN 100000–899999, nejvýš 40 hráčů v místnosti. Když učitel vypadne na 15 s, hra se pozastaví, po 10 minutách se místnost zruší.
+- Přezdívky ani výsledky se neukládají, po zrušení místnosti zmizí.
+- Test: `test/fyziq.test.mjs`.
