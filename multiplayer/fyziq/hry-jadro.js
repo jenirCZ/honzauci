@@ -3,9 +3,19 @@
 // Hra nezná síť: zprávy posílá funkcí posli(id hráče | null pro učitele, zpráva). Správné odpovědi se k žákům dostanou až po odpovědi.
 // Verze 2 (pole v ve zprávě ja): volba smí nést p = 0 až 1, jak se povedl dovednostní úkol na telefonu (bez p platí průměr, vliv je omezený),
 // zpráva dyn roztočí dynamo, mav pošle z čekárny nebo po hře reakci na tabuli, poslední část hry je finále s dvojnásobnými zisky.
-export const VERZE = 2, REAKCI = 5, FINALE = 45000;
+// Verze 3: šest dalších her (vez, souboj, kolonie, okruh, lihen, radar) a záznam odpovědí (log) ve výsledcích pro statistiky.
+export const VERZE = 3, REAKCI = 5, FINALE = 45000;
 export const PROTOKOL = 1, MAX_HRACU = 40, MAX_OTAZEK = 240;
-export const HRY = ['blesk', 'banky', 'hlubina', 'elektrarna', 'rakety', 'dira'];
+export const HRY = ['blesk', 'banky', 'hlubina', 'elektrarna', 'rakety', 'dira', 'vez', 'souboj', 'kolonie', 'okruh', 'lihen', 'radar'];
+export const TYMOVE = ['rakety', 'kolonie'];
+export const DILY = [{ v: 2, r: 14 }, { v: 4, r: 30 }, { v: 7, r: 55 }];   // Věž: výška dílu v metrech a jak moc nepřesnost naklání
+export const DUEL = 6;                                                     // Souboj: o kolik dílků přetáhnout
+export const HEX = { s: 13, r: 9 };                                        // Planeta: sloupce a řady šestiúhelníků
+export const KOLO = 600, V0 = 8, TAU = 6;                                  // Velká cena: délka kola v m, základní rychlost v m/s, dojezd v s
+export const LIHEN = { b: [10, 15, 30, 60, 150], nove: 20, sada: 200 };    // Líheň: body podle vzácnosti, nové mládě, celá pětice
+export const POKLADY = { a: 30, b: 60, c: 120 }, SL = 8;                   // Hledači: mince, drahokam, truhla; sloupců v mapě
+export const sousedeHex = i => { const x = i % HEX.s, y = Math.floor(i / HEX.s), o = y % 2; return [[x - 1, y], [x + 1, y], [x - 1 + o, y - 1], [x + o, y - 1], [x - 1 + o, y + 1], [x + o, y + 1]].filter(([a, b]) => a >= 0 && a < HEX.s && b >= 0 && b < HEX.r).map(([a, b]) => b * HEX.s + a); };
+const ZAKLADNY = [[1, 1], [11, 7], [11, 1], [1, 7], [6, 1], [6, 7]].map(([x, y]) => y * HEX.s + x);
 export const RYBY = [
   [['sardinka', 5], ['hvezdice', 8], ['krab', 12]],
   [['meduza', 18], ['chobotnice', 28], ['zelva', 36]],
@@ -46,7 +56,7 @@ export class Hra {
   faze(h, faze, m) { h.faze = faze; h.posl = m; if (h.on) this.posli(h.id, m); }
   zprava_(k, h, x = {}) { this.ucitel({ t: 'zpr', k, h: h?.id, ...x }); }
   aktivni() { return [...this.hraci.values()].filter(h => h.on); }
-  body(h) { if (this.cfg.hra === 'elektrarna' && h.d) this.dopocti(h); return Math.round(h.body); }
+  body(h) { if (this.cfg.hra === 'elektrarna' && h.d) this.dopocti(h); if (this.cfg.hra === 'okruh' && h.d) this.jed(h); return Math.round(h.body); }
   poradi() { return [...this.hraci.values()].filter(h => h.d).map(h => ({ h, b: this.body(h) })).sort((a, b) => b.b - a.b || a.h.id - b.h.id); }
   kdo(h) { return { id: h.id, nick: h.nick, av: h.av, on: h.on, tym: h.tym }; }
   seznam() { this.ucitel({ t: 'hraci', h: [...this.hraci.values()].map(h => this.kdo(h)), zamek: this.zamek }); }
@@ -68,11 +78,11 @@ export class Hra {
   odpoj(id) { const h = this.hraci.get(id); if (!h) return; h.on = false; this.seznam(); }
   vyhod(id) { const h = this.hraci.get(id); if (!h) return; this.posli(id, { t: 'vyhozen' }); this.hraci.delete(id); this.spin = true; this.seznam(); }
   pohled(h) { return { t: 'ja', v: VERZE, fin: this.fin, stav: this.stav, hra: this.cfg.hra, id: h.id, nick: h.nick, av: h.av, tym: h.tym, tymu: this.tymy.length, b: h.d ? this.body(h) : 0, zb: this.zbyva(), p: this.pauza, udal: this.udal && { ...this.udal, zb: this.udal.do - this.cas() }, d: this.verejne(h) }; }
-  verejne(h) { if (!h.d) return null; const k = this.cfg.hra; return k === 'elektrarna' ? this.sit(h) : k === 'hlubina' ? { trup: h.d.trup } : k === 'banky' ? { stit: h.d.stit } : k === 'rakety' ? this.tymStav(h) : k === 'dira' ? { r: this.dira.r, stit: this.dira.stit } : {}; }
+  verejne(h) { if (!h.d) return null; const k = this.cfg.hra; return k === 'elektrarna' ? this.sit(h) : k === 'hlubina' ? { trup: h.d.trup } : k === 'banky' ? { stit: h.d.stit } : k === 'rakety' ? this.tymStav(h) : k === 'dira' ? { r: this.dira.r, stit: this.dira.stit } : k === 'vez' ? { nak: h.d.nak } : k === 'souboj' ? this.duelStav(h) : k === 'kolonie' ? this.tymStav(h) : k === 'okruh' ? this.auto(h) : k === 'lihen' ? { alb: h.d.alb } : {}; }
   zaradit(h) {
-    Object.assign(h, { body: 0, serie: 0, spravne: 0, spatne: 0, q: null, n: 0, zod: 0, vrat: [], balik: [], posl: null, faze: 'ceka', chyby: [] });
-    h.d = { stit: 0, trup: 0, ks: [0, 0, 0, 0, 0], ucet: 0, t: this.cas() };
-    if (this.cfg.hra === 'rakety') { const p = this.tymy.map((t, i) => [[...this.hraci.values()].filter(x => x !== h && x.tym === i).length, i]).sort((a, b) => a[0] - b[0]); h.tym = p[0][1]; } else h.tym = -1;
+    Object.assign(h, { body: 0, serie: 0, spravne: 0, spatne: 0, q: null, n: 0, zod: 0, vrat: [], balik: [], posl: null, faze: 'ceka', log: [] });
+    h.d = { stit: 0, trup: 0, ks: [0, 0, 0, 0, 0], ucet: 0, t: this.cas(), nak: 0, du: null, duOd: 0, nab: 0, vyh: 0, ex: 0, bat: 0, alb: Array(15).fill(0) };
+    if (TYMOVE.includes(this.cfg.hra)) { const p = this.tymy.map((t, i) => [[...this.hraci.values()].filter(x => x !== h && x.tym === i).length, i]).sort((a, b) => a[0] - b[0]); h.tym = p[0][1]; } else h.tym = -1;
   }
 
   // ---- učitel ----
@@ -92,7 +102,8 @@ export class Hra {
   start() {
     if (!this.ot.length) return this.ucitel({ t: 'chyba', k: 'otazky' }); if (!this.aktivni().length) return this.ucitel({ t: 'chyba', k: 'hraci' });
     this.reset(); this.stav = 'hra'; this.odkdy = this.ted(); this.st = this.ot.map(() => [0, 0]); const L = this.michej([...this.hraci.values()]);
-    if (this.cfg.hra === 'rakety') { this.tymy = Array.from({ length: Math.min(this.cfg.tymy, Math.max(2, L.length)) }, () => ({ v: 0, stit: 0, cil: 0 })); L.forEach(h => { h.tym = -1; }); }
+    if (TYMOVE.includes(this.cfg.hra)) { this.tymy = Array.from({ length: Math.min(this.cfg.tymy, Math.max(2, L.length)) }, () => ({ v: 0, stit: 0, cil: 0, zb: 0 })); L.forEach(h => { h.tym = -1; }); }
+    if (this.cfg.hra === 'kolonie') this.planeta(); if (this.cfg.hra === 'souboj') this.duely = []; if (this.cfg.hra === 'radar') this.mapa(L.length);
     if (this.cfg.hra === 'dira') this.dira = { r: 55, stit: 0, bat: 0, t: 0, min: 55, tah: .45 * 7 / this.cfg.min };
     L.forEach(h => this.zaradit(h)); if (this.cfg.hra === 'elektrarna') this.udal = { k: 'pocasi', x: 'polojasno', dal: 'slunce', do: 25000 }; else if (this.cfg.hra === 'hlubina') this.udal = { k: 'klid', do: 45000 };
     this.ucitel(this.pohledU()); this.seznam(); for (const h of this.aktivni()) this.posli(h.id, this.pohled(h));
@@ -114,7 +125,7 @@ export class Hra {
     if (this.cfg.hra === 'blesk') { if (m.t === 'odp') this.bleskOdp(h, m); return; }
     if (m.t === 'kup' && this.cfg.hra === 'elektrarna') return this.kup(h, m.i);
     if (m.t === 'odp' && h.faze === 'ot' && m.n === h.n && Number.isInteger(m.i) && m.i >= 0 && m.i < h.q.perm.length) {
-      if (c - h.q.od < 250) return; const o = this.ot[h.q.i], ok = h.q.perm[m.i] === 0, v = { t: 'vysl', ok, i: m.i, s: h.q.perm.indexOf(0), v: o.v }; h.zod++; this.st[h.q.i][ok ? 0 : 1]++;
+      if (c - h.q.od < 250) return; const o = this.ot[h.q.i], ok = h.q.perm[m.i] === 0, v = { t: 'vysl', ok, i: m.i, s: h.q.perm.indexOf(0), v: o.v }; h.zod++; this.st[h.q.i][ok ? 0 : 1]++; this.zapis(h, h.q.i, h.q.perm[m.i], c - h.q.od);
       if (!ok) { h.serie = 0; h.spatne++; h.vrat.push([h.q.i, h.zod + 3]); h.do = c + TREST; if (this.cfg.hra === 'elektrarna') v.sit = this.sit(h); return this.faze(h, 'dal', { ...v, za: TREST }); }
       h.serie++; h.spravne++; h.do = c + 500; this.spin = true; v.serie = h.serie; this.odmena(h, v); return;
     }
@@ -122,7 +133,10 @@ export class Hra {
     if (m.t === 'dyn' && this.cfg.hra === 'elektrarna') return this.dynamo(h, m.p);
     if (m.t === 'vol' && h.faze === 'volba') return this.volba(h, m.i, um(m.p));
     if (m.t === 'cil' && h.faze === 'cil') return this.zasah(h, m.id);
+    if (m.t === 'pole' && h.faze === 'pole') return this.kopni(h, m.i);
   }
+  // záznam pro statistiky: [číslo otázky, zvolená odpověď v původním pořadí (0 = správná, -1 = bez odpovědi), čas v ms]
+  zapis(h, i, k, ms) { if (h.log.length < 400) h.log.push([i, k, Math.round(ms)]); }
   nas(h) { return 1 + .1 * Math.min(SERIE_MAX, h.serie - 1); }
   odmena(h, v) {
     const k = this.cfg.hra; v.b = this.body(h);
@@ -130,6 +144,8 @@ export class Hra {
     if (k === 'banky') h.d.banky = [0, 1, 2].map(() => this.banka(h));
     if (k === 'hlubina') { if (h.serie % 5 === 0 && h.d.trup < 3) { h.d.trup++; v.novy = 1; } v.trup = h.d.trup; v.sance = this.sance(h); v.priliv = this.udal?.k === 'priliv'; }
     if (k === 'rakety') v.tym = this.tymStav(h); if (k === 'dira') v.dira = { r: this.dira.r, stit: this.dira.stit, bat: this.dira.bat };
+    if (k === 'vez') v.vez = { nak: h.d.nak }; if (k === 'souboj') v.duel = this.duelStav(h) || { x: 0, nab: h.d.nab }; if (k === 'kolonie') v.tym = this.tymStav(h); if (k === 'okruh') v.auto = this.auto(h); if (k === 'lihen') v.alb = h.d.alb;
+    if (k === 'radar') { v.mapa = this.mapaTxt(); return this.faze(h, 'pole', v); }
     this.faze(h, 'volba', v);
   }
   zisk(h, m, prodleva = 900) { h.body = mez(h.body, 0, BANKY_MAX * 10); h.do = this.cas() + prodleva; this.spin = true; this.faze(h, 'dal', { t: 'zisk', b: this.body(h), za: prodleva, ...m }); }
@@ -137,6 +153,7 @@ export class Hra {
     const k = this.cfg.hra; i = cele(i, 0, 2, -1); if (i < 0) return;
     if (k === 'banky') return this.otevri(h, i); if (k === 'hlubina') return this.lov(h, i, p);
     if (k === 'rakety') return this.raketa(h, i, p); if (k === 'dira') return this.motor(h, i, p);
+    if (k === 'vez') return this.stavej(h, i, p); if (k === 'souboj') return this.tahni(h, i, p); if (k === 'kolonie') return this.barvi(h, i, p); if (k === 'okruh') return this.plyn(h, i, p); if (k === 'lihen') return this.lihni(h, i, p);
   }
 
   // ---- Tři baňky: každá skrývá něco jiného ----
@@ -198,6 +215,79 @@ export class Hra {
     if (d.r >= 100) this.konec();
   }
 
+  // ---- Věž až do nebe: nepřesně položený díl věž naklání, při 100 % spadne vršek ----
+  stavej(h, i, p) {
+    const D = DILY[i], z = Math.round(D.v * this.nas(h)) * this.x2(); h.d.nak = mez(h.d.nak + (p > .85 ? -12 : D.r * (1 - p)), 0, 140); let pad = 0; h.body += z;
+    if (h.d.nak >= 100) { pad = Math.max(1, Math.round(h.body * .3)); h.body -= pad; h.d.nak = 20; if (pad > 15) this.zprava_('pad', h, { n: pad }); }
+    this.zisk(h, { k: 'dil', i, d: pad ? -pad : z, pad, nak: Math.round(h.d.nak), rovne: p > .85 }, 1000);
+  }
+
+  // ---- Magnetický souboj: dvojice se přetahují o kouli, po výhře přijde další soupeř. x > 0 vede a ----
+  duelStav(h) { const d = h.d?.du; if (!d) return null; const s = d.a === h ? d.b : d.a; return { s: s ? { nick: s.nick, av: s.av } : null, x: +(d.a === h ? d.x : -d.x).toFixed(2), nab: h.d.nab, vyh: h.d.vyh }; }
+  duelVsem(d) { for (const h of [d.a, d.b]) if (h?.on && h.d.du === d) this.posli(h.id, { t: 'duel', ...this.duelStav(h) }); this.spin = true; }
+  sparuj() {
+    const c = this.cas(), V = this.michej([...this.hraci.values()].filter(h => h.on && h.d && !h.d.du && c >= h.d.duOd));
+    while (V.length) { const a = V.pop(); let j = V.findIndex(x => x.id !== a.d.min); if (j < 0 && V.length) j = 0; if (j < 0 && c < a.d.duOd + 2500) return; const b = j < 0 ? null : V.splice(j, 1)[0], d = { a, b, x: 0, od: c }; a.d.du = d; a.d.min = b?.id; if (b) { b.d.du = d; b.d.min = a.id; } this.duely.push(d); this.duelVsem(d); }
+  }
+  tahni(h, i, p) {
+    const d = h.d.du; h.body += Math.round(10 * this.nas(h)); if (i) { h.d.nab = 1; return this.zisk(h, { k: 'nabito', d: 10, duel: this.duelStav(h) }); }
+    if (!d) return this.zisk(h, { k: 'trenink', d: 10 });
+    const s = (.8 + 1.2 * p) * (h.d.nab ? 2.3 : 1) * this.nas(h); h.d.nab = 0; d.x += d.a === h ? s : -s; const konec = Math.abs(d.x) >= DUEL; this.zisk(h, { k: 'tah', d: +s.toFixed(1), duel: this.duelStav(h) }); konec ? this.duelKonec(d, d.x > 0 ? d.a : d.b) : this.duelVsem(d);
+  }
+  duelKonec(d, v) {
+    this.duely = this.duely.filter(x => x !== d); const c = this.cas();
+    for (const h of [d.a, d.b]) { if (!h?.d) continue; h.d.du = null; h.d.duOd = c + 1500; const s = h === d.a ? d.b : d.a, n = v === undefined ? 40 : h === v ? 100 * this.x2() : 25; h.body += n; if (h === v) h.d.vyh++; this.posli(h.id, { t: 'duelk', vyhra: v === undefined ? null : h === v, s: s?.nick || 'Kmitík', n, b: this.body(h) }); }
+    if (v) this.zprava_('vyhra', v, { c: (v === d.a ? d.b : d.a)?.id }); this.spin = true;
+  }
+  duelTik(dt) {
+    const c = this.cas(); for (const d of [...this.duely]) { const pryc = h => h && (!h.on || !this.hraci.has(h.id)); if (pryc(d.a) || pryc(d.b)) { const z = pryc(d.a) ? d.b : d.a; this.duelKonec(d, z && !pryc(z) ? z : null); continue; } if (!d.b) { d.x -= .07 * dt; if (d.x <= -DUEL) { this.duelKonec(d, null); continue; } } if (c - d.od > 75000) this.duelKonec(d, Math.abs(d.x) < .3 ? undefined : d.x > 0 ? d.a : d.b); }
+    this.sparuj();
+  }
+
+  // ---- Barevná planeta: týmy obarvují šestiúhelníky, základnu dobýt nejde ----
+  planeta() { this.hex = Array.from({ length: HEX.s * HEX.r }, () => ({ o: -1, p: 0 })); this.tymy.forEach((t, i) => { const z = ZAKLADNY[i]; for (const j of [z, ...sousedeHex(z)]) this.hex[j].o = i; this.hex[z].z = 1; }); this.spoctiPole(); }
+  spoctiPole() { this.tymy.forEach((t, i) => { t.v = this.hex.filter(x => x.o === i).length; }); }
+  hexTxt() { return this.hex.map(x => x.o < 0 ? '.' : 'abcdef'[x.o][x.p || x.z ? 'toUpperCase' : 'toString']()).join(''); }
+  zaber(t, cizi) {
+    const nej = this.souper(t), kand = c => { const L = []; this.hex.forEach((x, i) => { if (x.o === t || x.z || (c ? x.o < 0 : x.o >= 0)) return; const n = sousedeHex(i).filter(j => this.hex[j].o === t).length; if (n) L.push([n + this.r() + (c && x.o === nej ? 1 : 0), i]); }); return L.sort((a, b) => b[0] - a[0])[0]?.[1]; };
+    const i = kand(cizi) ?? kand(!cizi); if (i == null) return null; const x = this.hex[i], komu = x.o; if (x.p) { x.p = 0; return { komu, zed: 1 }; } x.o = t; return { komu };
+  }
+  barvi(h, i, p) {
+    const t = this.tymy[h.tym], vel = k => [...this.hraci.values()].filter(x => x.tym === k && x.d).length, pr = this.tymy.reduce((s, _, k) => s + vel(k), 0) / this.tymy.length; h.body += Math.round(10 * this.nas(h)); let d = 0, zed = 0, komu = -1;
+    if (i === 2) { const M = this.michej(this.hex.map((x, j) => j).filter(j => this.hex[j].o === h.tym && !this.hex[j].p && !this.hex[j].z)).map(j => [sousedeHex(j).filter(q => this.hex[q].o !== h.tym && this.hex[q].o >= 0).length, j]).sort((a, b) => b[0] - a[0]).slice(0, 2 * this.x2()); M.forEach(([, j]) => { this.hex[j].p = 1; }); d = M.length; }
+    else { t.zb += (i ? .8 + .7 * p : 1 + p) * this.x2() * pr / Math.max(1, vel(h.tym)); for (; t.zb >= 1; t.zb--) { const z = this.zaber(h.tym, i === 1); if (!z) { t.zb = 0; break; } if (z.zed) zed++; else { d++; if (z.komu >= 0) komu = z.komu; } } }
+    this.spoctiPole(); this.spin = true; if (komu >= 0 && d > 1) this.zprava_('dobyto', h, { tym: h.tym, c: komu, n: d }); this.zisk(h, { k: ['barva', 'dobyto', 'zed'][i], d, zed, komu, tym: this.tymStav(h) });
+  }
+
+  // ---- Velká cena: rychlost po každém plynu sama klesá, dráha je součet za celou jízdu ----
+  jed(h) { const c = this.cas(), dt = (c - h.d.t) / 1000; if (dt <= 0) return; const e = Math.exp(-dt / TAU); h.body += V0 * dt + h.d.ex * TAU * (1 - e); h.d.ex *= e; h.d.t = c; }
+  auto(h) { this.jed(h); return { v: +(V0 + h.d.ex).toFixed(1), bat: h.d.bat, e: Math.round(h.body) }; }
+  plyn(h, i, p) {
+    this.jed(h); const f = this.fin ? 1.5 : 1; let m = {};
+    if (i === 0) { const z = 24 * (.6 + .8 * p) * this.nas(h) * (1 + .75 * h.d.bat) * f; h.d.ex += z; m = { d: Math.round(z * 3.6), turbo: h.d.bat }; h.d.bat = 0; }
+    else if (i === 1) { h.d.ex += 6 * f; h.d.bat = Math.min(3, h.d.bat + 1); m = { d: 0 }; }
+    else { h.d.ex += 9 * f; const L = this.poradi(), j = L.findIndex(x => x.h === h), c = L[j - 1]?.h; m = { d: 0 }; if (c?.d && c.on) { c.d.ex *= .35; m.kdo = c.nick; this.posli(c.id, { t: 'rana', k: 'olej', kdo: h.nick, b: this.body(c), auto: this.auto(c) }); this.zprava_('olej', h, { c: c.id }); } }
+    this.zisk(h, { k: ['plyn', 'nabij', 'olej'][i], ...m, auto: this.auto(h) });
+  }
+
+  // ---- Líheň: tři světy po pěti mláďatech, přesná teplota a série zvyšují šanci na vzácná ----
+  lihni(h, i, p) {
+    const q = p + .08 * Math.min(SERIE_MAX, h.serie), j = this.vaha([[0, 40], [1, 30], [2, 14 + 14 * q], [3, 4 + 12 * q], [4, .5 + 5 * q]]), k = i * 5 + j, nove = !h.d.alb[k], cela = () => h.d.alb.slice(i * 5, i * 5 + 5).every(Boolean), byla = cela(); h.d.alb[k] = Math.min(9, h.d.alb[k] + 1);
+    const sada = !byla && cela(), z = Math.round((LIHEN.b[j] * this.nas(h) * (1 + .25 * Math.min(4, h.d.alb[k] - 1)) + (nove ? LIHEN.nove : 0) + (sada ? LIHEN.sada : 0)) * this.x2()); h.body += z;
+    if (sada) this.zprava_('sada', h, { s: i }); else if (j > 3 || j > 2 && nove) this.zprava_('mlade', h, { m: k }); this.zisk(h, { k: 'mlade', m: k, d: z, nove, sada, alb: h.d.alb }, 1100);
+  }
+
+  // ---- Hledači pokladů: společná mapa, číslo říká, kolik pokladů je v okolních polích ----
+  mapa(n) { const r = n <= 8 ? 6 : n <= 18 ? 7 : 9, N = SL * r, P = this.michej([...Array(N).keys()]).slice(0, Math.round(N / 6)); this.map = { r, p: new Map(P.map((i, k) => [i, k < 1 + N / 40 ? 'c' : k < N / 12 ? 'b' : 'a'])), o: Array(N).fill('.'), nova: 0 }; this.mapSpin = true; }
+  okoli(i) { const x = i % SL, y = Math.floor(i / SL), L = []; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if ((a || b) && x + a >= 0 && x + a < SL && y + b >= 0 && y + b < this.map.r) L.push((y + b) * SL + x + a); return L; }
+  mapaTxt() { return this.map.o.join(''); }
+  kopni(h, i) {
+    const M = this.map; if (!Number.isInteger(i) || i < 0 || i >= M.o.length) return; if (M.o[i] !== '.' || M.nova) return this.posli(h.id, { t: 'mapa', m: this.mapaTxt(), obs: 1 });
+    const co = M.p.get(i) || null, n = this.okoli(i).filter(j => M.p.has(j)).length, z = Math.round((co ? POKLADY[co] : 5 + 3 * n) * this.nas(h)) * this.x2(); M.o[i] = co || String(n); h.body += z; this.mapSpin = true;
+    if (co === 'c') this.zprava_('poklad', h, { n: z, i }); if ([...M.p.keys()].every(j => M.o[j] !== '.')) { M.nova = this.cas() + 2500; this.zprava_('mapa', h); } this.zisk(h, { k: 'kop', co, c: n, i, d: z, mapa: this.mapaTxt() });
+  }
+  mapaTik() { const M = this.map, c = this.cas(); if (M.nova && c >= M.nova) this.mapa(this.aktivni().length); if (this.mapSpin && c - (this.mapT || -999) > 350) { this.mapSpin = false; this.mapT = c; this.spin = true; const m = this.mapaTxt(); for (const h of this.hraci.values()) if (h.faze === 'pole') { h.posl.mapa = m; if (h.on) this.posli(h.id, { t: 'mapa', m }); } } }
+
   // ---- Blesk: všichni odpovídají na stejnou otázku ----
   bleskDal() {
     const c = this.cas(); if (this.f?.k === 'cteni') { this.f.do = c; return this.bleskTik(); } if (this.f?.k === 'odp') return this.bleskKonecOt();
@@ -210,7 +300,7 @@ export class Hra {
   bleskOdpovedi() { return [...this.hraci.values()].filter(h => h.odp).length; }
   bleskKonecOt() {
     const f = this.f, o = this.ot[f.i], s = f.perm.indexOf(0), cel = this.cfg.cas * 1000, pred = this.poradi().map(x => x.h.id); f.k = 'vyhodnoceni'; f.poc = f.perm.map(() => 0); f.s = s;
-    for (const h of this.hraci.values()) { if (!h.d) continue; const a = h.odp, ok = !!a && a.i === s; if (a) { f.poc[a.i]++; this.st[f.i][ok ? 0 : 1]++; } h.zisk = 0; if (ok) { h.serie++; h.spravne++; h.zisk = (Math.round(this.cfg.rychlost ? 1000 - 500 * mez(a.za / cel, 0, 1) : 1000) + 100 * Math.min(SERIE_MAX, h.serie - 1)) * (f.dvoj ? 2 : 1); h.body += h.zisk; } else { h.serie = 0; if (a) h.spatne++; } }
+    for (const h of this.hraci.values()) { if (!h.d) continue; const a = h.odp, ok = !!a && a.i === s; if (a) { f.poc[a.i]++; this.st[f.i][ok ? 0 : 1]++; } this.zapis(h, f.i, a ? f.perm[a.i] : -1, a ? a.za : cel); h.zisk = 0; if (ok) { h.serie++; h.spravne++; h.zisk = (Math.round(this.cfg.rychlost ? 1000 - 500 * mez(a.za / cel, 0, 1) : 1000) + 100 * Math.min(SERIE_MAX, h.serie - 1)) * (f.dvoj ? 2 : 1); h.body += h.zisk; } else { h.serie = 0; if (a) h.spatne++; } }
     const Y = [...this.hraci.values()].filter(h => h.d && h.odp?.i === s).sort((a, b) => a.odp.za - b.odp.za)[0]; f.nej = Y ? [Y.id, Y.odp.za] : null; const L = this.poradi(); f.zeb = L.slice(0, 5).map((x, i) => [x.h.id, x.b, x.h.zisk, pred.indexOf(x.h.id) - i]);
     L.forEach((x, i) => this.faze(x.h, 'vysl', { t: 'vysl', ok: x.h.zisk > 0, nic: !x.h.odp, i: x.h.odp?.i ?? -1, s, spr: o.o[0], v: o.v, zisk: x.h.zisk, serie: x.h.serie, b: x.b, por: i + 1, z: L.length, nad: i ? [L[i - 1].h.nick, L[i - 1].b - x.b] : null }));
     this.ucitel(this.bleskU()); this.posliStav();
@@ -223,22 +313,23 @@ export class Hra {
     if (k === 'blesk') { this.bleskTik(); if (this.stav !== 'hra') return; }
     else { if (this.zbyva() <= 0) return this.konec(); if (!this.fin && this.finale()) { this.fin = true; const m = { t: 'fin', zb: this.zbyva() }; this.ucitel(m); this.vsem(m); } for (const h of this.hraci.values()) if (h.chce && h.faze === 'dal' && c >= h.do) this.dalsi(h); }
     if (k === 'dira') { const d = this.dira, dt = (c - d.t) / 1000, cel = this.cfg.min * 60000; d.t = c; const o = this.cfg.obt - 1; if (c > d.stit) d.r -= dt * ([.82, .95, 1.08][o] * d.tah + [.16, .22, .28][o] * 7 / this.cfg.min * (.7 + .6 * c / cel)); d.tah *= Math.exp(-dt / 25); d.min = Math.min(d.min, d.r); if (d.r <= 0) { d.r = 0; return this.konec(); } }
+    if (k === 'souboj') { this.duelTik((c - (this.duT || c)) / 1000); this.duT = c; } if (k === 'radar') this.mapaTik();
     if (this.udal && c >= this.udal.do) {
       if (k === 'elektrarna') { for (const h of this.hraci.values()) if (h.d) this.dopocti(h); const x = this.udal.dal, V = Object.keys(POCASI).filter(y => y !== x); this.udal = { k: 'pocasi', x, dal: V[Math.floor(this.r() * V.length)], do: c + 25000 }; }
       else this.udal = this.udal.k === 'priliv' ? { k: 'klid', do: c + 45000 } : { k: 'priliv', do: c + 15000 };
       const m = { t: 'udal', ...this.udal, zb: this.udal.do - c }; this.ucitel(m); for (const h of this.aktivni()) this.posli(h.id, k === 'elektrarna' && h.d ? { ...m, sit: this.sit(h) } : m);
     }
-    const zive = k === 'elektrarna' || k === 'dira';
+    const zive = k === 'elektrarna' || k === 'dira' || k === 'okruh';
     if (c - this.poslStav > (zive ? 1000 : 400) && (this.spin || zive)) this.posliStav();
-    if (k !== 'blesk' && c - this.poslPor > 2500) { this.poslPor = c; const L = this.poradi(); L.forEach(({ h, b }, i) => { if (!h.on) return; const m = { t: 'por', i: i + 1, z: L.length, b }; if (k === 'rakety') m.tym = this.tymStav(h); if (k === 'dira') m.dira = { r: +this.dira.r.toFixed(1), bat: this.dira.bat }; const s = JSON.stringify(m); if (s !== h.poslPor) { h.poslPor = s; this.posli(h.id, m); } }); }
+    if (k !== 'blesk' && c - this.poslPor > 2500) { this.poslPor = c; const L = this.poradi(); L.forEach(({ h, b }, i) => { if (!h.on) return; const m = { t: 'por', i: i + 1, z: L.length, b }; if (TYMOVE.includes(k)) m.tym = this.tymStav(h); if (k === 'okruh') m.auto = this.auto(h); if (k === 'dira') m.dira = { r: +this.dira.r.toFixed(1), bat: this.dira.bat }; const s = JSON.stringify(m); if (s !== h.poslPor) { h.poslPor = s; this.posli(h.id, m); } }); }
   }
-  posliStav() { this.poslStav = this.cas(); this.spin = false; const k = this.cfg.hra, m = { t: 'stav', zb: this.zbyva(), b: this.poradi().map(({ h, b }) => { const r = [h.id, b, h.spravne, h.spatne]; if (k === 'elektrarna') r.push(Math.round(this.vykon(h)), h.d.ks); if (k === 'hlubina') r.push(h.d.trup); if (k === 'banky') r.push(h.d.stit); return r; }) }; if (k === 'rakety') m.tymy = this.tymy.map(t => [+t.v.toFixed(1), t.stit]); if (k === 'dira') m.dira = { r: +this.dira.r.toFixed(2), stit: Math.max(0, this.dira.stit - this.cas()), bat: Math.round(this.dira.bat) }; this.ucitel(m); }
+  posliStav() { this.poslStav = this.cas(); this.spin = false; const k = this.cfg.hra, m = { t: 'stav', zb: this.zbyva(), b: this.poradi().map(({ h, b }) => { const r = [h.id, b, h.spravne, h.spatne]; if (k === 'elektrarna') r.push(Math.round(this.vykon(h)), h.d.ks); if (k === 'hlubina') r.push(h.d.trup); if (k === 'banky') r.push(h.d.stit); if (k === 'vez') r.push(Math.round(h.d.nak)); if (k === 'souboj') r.push(h.d.vyh); if (k === 'okruh') r.push(+(V0 + h.d.ex).toFixed(1), h.d.bat); if (k === 'lihen') r.push(h.d.alb.join('')); return r; }) }; if (k === 'souboj') m.duely = this.duely.map(d => [d.a.id, d.b?.id || 0, +d.x.toFixed(2)]); if (k === 'kolonie') { m.hex = this.hexTxt(); m.tymy = this.tymy.map(t => [t.v, 0]); } if (k === 'radar') m.mapa = this.mapaTxt(); if (k === 'rakety') m.tymy = this.tymy.map(t => [+t.v.toFixed(1), t.stit]); if (k === 'dira') m.dira = { r: +this.dira.r.toFixed(2), stit: Math.max(0, this.dira.stit - this.cas()), bat: Math.round(this.dira.bat) }; this.ucitel(m); }
   // drive: hru ukončil učitel před koncem, černá díra pak nemá vítěze (vyhra = null)
   konec(drive) {
     if (this.stav !== 'hra') return; this.beh = this.cas(); const L = this.poradi(), k = this.cfg.hra; this.posliStav(); this.stav = 'konec'; this.pauza = false; this.f = null;
     const T = this.tymy.map((t, i) => [+t.v.toFixed(1), i]).sort((a, b) => b[0] - a[0]), vyhra = k === 'dira' && !(drive && this.dira.r > 0) ? this.dira.r > 0 : null, nej = L.slice(0, 3).map(x => ({ nick: x.h.nick, av: x.h.av, b: x.b }));
-    L.forEach((x, i) => this.faze(x.h, 'konec', { t: 'konec', hra: k, por: i + 1, z: L.length, b: x.b, spr: x.h.spravne, spa: x.h.spatne, nej, vyhra, tym: k === 'rakety' ? { i: x.h.tym, por: 1 + T.findIndex(t => t[1] === x.h.tym) } : null }));
-    this.vysledky = { t: 'konec', hra: k, h: L.map(x => ({ ...this.kdo(x.h), b: x.b, spr: x.h.spravne, spa: x.h.spatne })), ot: this.st.map((s, i) => [i, ...s]).filter(s => s[1] + s[2]).map(([i, a, b]) => ({ z: this.ot[i].z, s: this.ot[i].o[0], v: this.ot[i].v, t: this.ot[i].t, a, b })), tymy: T, vyhra, r: this.dira?.r, trvalo: Math.round(this.beh / 1000) };
+    L.forEach((x, i) => this.faze(x.h, 'konec', { t: 'konec', hra: k, por: i + 1, z: L.length, b: x.b, spr: x.h.spravne, spa: x.h.spatne, nej, vyhra, tym: TYMOVE.includes(k) ? { i: x.h.tym, por: 1 + T.findIndex(t => t[1] === x.h.tym) } : null }));
+    this.vysledky = { t: 'konec', hra: k, h: L.map(x => ({ ...this.kdo(x.h), b: x.b, spr: x.h.spravne, spa: x.h.spatne, log: x.h.log })), ot: this.st.map((s, i) => [i, ...s]).filter(s => s[1] + s[2] || L.some(x => x.h.log.some(l => l[0] === s[0]))).map(([i, a, b]) => ({ i, o: this.ot[i].o, z: this.ot[i].z, s: this.ot[i].o[0], v: this.ot[i].v, t: this.ot[i].t, a, b })), tymy: T, vyhra, r: this.dira?.r, trvalo: Math.round(this.beh / 1000) };
     // výsledky se posílají po částech, aby se vešly i do záložního spojení
     this.ucitel(this.vysledky);
   }
@@ -252,10 +343,12 @@ export class Robot {
   zprava(m) {
     if (m.sit) this.sit = m.sit; if (m.t === 'sit') this.sit = m;
     if (m.t === 'ot') { this.z = m.z; this.o = m.o; const spr = this.napoveda?.(m.z) ?? this.zna.get(m.z), i = spr != null && this.r() < this.um ? m.o.indexOf(spr) : Math.floor(this.r() * m.o.length); this.za(m.cel ? Math.min(m.cel * .5, 6000) : 5500, () => this.posli({ t: 'odp', n: m.n, i: Math.max(0, i) })); }
-    if (m.t === 'vysl') { if (this.o?.[m.s] != null) this.zna.set(this.z, this.o[m.s]); if (m.sit) this.nakup(); if (m.zisk != null && !m.sit) return; if (!m.ok || m.sit) this.za((m.za || 800) + 1200, () => this.posli({ t: 'dal' })); else this.za(1600, () => this.posli({ t: 'vol', i: this.vyber(m) })); }
+    if (m.t === 'vysl') { if (this.o?.[m.s] != null) this.zna.set(this.z, this.o[m.s]); if (m.sit) this.nakup(); if (m.zisk != null && !m.sit) return; if (m.ok && m.mapa) return this.za(1700, () => this.kop(m.mapa)); if (!m.ok || m.sit) this.za((m.za || 800) + 1200, () => this.posli({ t: 'dal' })); else this.za(1600, () => this.posli({ t: 'vol', i: this.vyber(m) })); }
     if (m.t === 'cil') this.za(1500, () => this.posli({ t: 'cil', id: m.c[Math.floor(this.r() * m.c.length)].id }));
+    if (m.t === 'mapa' && m.obs) this.za(900, () => this.kop(m.m));
     if (m.t === 'zisk') this.za((m.za || 900) + 1300, () => this.posli({ t: 'dal' }));
   }
-  vyber(m) { if (m.dira) return this.r() < .7 ? 0 : 1; if (m.tym) return this.r() < .7 ? 0 : this.r() < .5 ? 1 : 2; return Math.floor(this.r() * 3); }
+  kop(m) { const V = [...m].map((x, i) => x === '.' ? i : -1).filter(i => i >= 0); this.posli({ t: 'pole', i: V.length ? V[Math.floor(this.r() * V.length)] : 0 }); }
+  vyber(m) { if (m.duel) return this.r() < .75 ? 0 : 1; if (m.auto) return this.r() < .6 ? 0 : this.r() < .6 ? 1 : 2; if (m.dira) return this.r() < .7 ? 0 : 1; if (m.tym) return this.r() < .7 ? 0 : this.r() < .5 ? 1 : 2; return Math.floor(this.r() * 3); }
   nakup() { let u = this.sit?.ucet ?? 0; for (let i = ZDROJE.length - 1; i >= 0; i--) { const c = cenaZdroje(i, this.sit.ks[i]); if (u >= c) { this.posli({ t: 'kup', i }); return; } } }
 }
