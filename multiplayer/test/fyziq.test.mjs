@@ -50,7 +50,7 @@ test('fyziq: 30 žáků naráz v Blesku', async t => {
   u.na = m => { if (m.t === 'blesk' && m.k !== 'odp') u.say({ t: 'dal' }); }; u.say({ t: 'start' }); const k = await u.until(m => m.t === 'konec', 20000); assert.equal(k.h.length, 30); assert.ok(k.h.every(h => h.spr === 3)); assert.ok(nej < 400, 'odezva ' + nej);
 });
 test('fyziq: reakce, dynamo jen jednou po odpovědi a finále', async t => {
-  const { ucitel, zak } = await boot(t), { u, pin } = await ucitel({ hra: 'elektrarna', min: 3 }), a = await zak(pin, 'Anna'); assert.equal((await a.until(m => m.t === 'ja')).v, 3);
+  const { ucitel, zak } = await boot(t), { u, pin } = await ucitel({ hra: 'elektrarna', min: 3 }), a = await zak(pin, 'Anna'); assert.equal((await a.until(m => m.t === 'ja')).v, 4);
   a.say({ t: 'mav', e: 99 }); assert.equal((await u.until(m => m.t === 'mav')).e, 4); u.say({ t: 'start' });
   const q = await a.until(m => m.t === 'ot'); await wait(300); a.say({ t: 'dyn', p: 1 }); a.say({ t: 'odp', n: q.n, i: q.o.indexOf(spr(q.z)) }); const v = await a.until(m => m.t === 'vysl'); assert.ok(v.zisk > 0);
   a.say({ t: 'dyn', p: 1e9 }); a.say({ t: 'dyn', p: 1 }); await a.until(m => m.dyn); await wait(80); const d = a.log.filter(m => m.t === 'sit' && 'dyn' in m); assert.equal(d.length, 1); assert.equal(d[0].dyn, Math.round(v.zisk * .6));
@@ -58,8 +58,13 @@ test('fyziq: reakce, dynamo jen jednou po odpovědi a finále', async t => {
   while (h.stav === 'hra' && c < 400000) { c += 100; h.tik(); } assert.equal(h.stav, 'konec'); assert.ok(L.length >= 1 && L.length <= 2); assert.ok(L[0][1] <= 45000);
 });
 test('fyziq: záznam odpovědí pro statistiky a ochrana nových her', async t => {
-  assert.equal(HRY.length, 12); const { ucitel, zak } = await boot(t), { u, pin } = await ucitel({ hra: 'radar', min: 5 }), a = await zak(pin, 'Anna'); u.say({ t: 'start' });
+  assert.equal(HRY.length, 13); const { ucitel, zak } = await boot(t), { u, pin } = await ucitel({ hra: 'radar', min: 5 }), a = await zak(pin, 'Anna'); u.say({ t: 'start' });
   const q = await a.until(m => m.t === 'ot'); await wait(400); a.say({ t: 'pole', i: 0 }); await wait(50); assert.ok(!a.log.some(m => m.t === 'zisk')); a.say({ t: 'odp', n: q.n, i: q.o.indexOf(spr(q.z)) }); const v = await a.until(m => m.t === 'vysl'); assert.match(v.mapa, /^\.+$/);
   for (const i of [-1, 1e6, 'x', null, 1.5]) a.say({ t: 'pole', i }); await wait(80); assert.ok(!a.log.some(m => m.t === 'zisk')); a.say({ t: 'pole', i: 3 }); const z = await a.until(m => m.t === 'zisk'); assert.equal(z.k, 'kop'); assert.notEqual(z.mapa[3], '.');
   u.say({ t: 'konec' }); const k = await u.until(m => m.t === 'konec'), [i, o, ms] = k.h[0].log[0]; assert.equal(k.h[0].log.length, 1); assert.equal(o, 0); assert.ok(ms >= 300 && ms < 5000); assert.equal(k.ot.find(x => x.i === i).z, q.z);
+});
+test('fyziq: Horolezci, skoba chrání před pádem i lavinou', () => {
+  let c = 0; const R = [], h = new Hra({ cfg: { hra: 'hora', min: 5 }, ted: () => c, nahoda: () => .01, posli: (id, m) => { if (m.k === 'lavina' && m.t === 'rana') R.push([id, m.n]); } }); h.prikaz({ t: 'otazky', od: 0, q: OT }); const a = h.pripoj('k1', 'Eva', [0, 0]).h, b = h.pripoj('k2', 'Ota', [0, 0]).h; h.prikaz({ t: 'start' });
+  a.body = b.body = 1000; a.faze = 'volba'; h.volba(a, 2, .5); assert.equal(a.d.jist, a.body); const v = a.body; a.faze = 'volba'; h.volba(a, 1, 0); assert.equal(a.body, v); while (!R.length && c < 90000) { c += 100; h.tik(); }
+  assert.deepEqual(R.find(x => x[0] === a.id), [a.id, 0]); assert.ok(R.find(x => x[0] === b.id)[1] > 0); assert.ok(b.body >= 0);
 });
