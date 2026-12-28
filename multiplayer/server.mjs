@@ -13,6 +13,7 @@ import { attachLode } from './lode.mjs';
 import { attachFront } from './front.mjs';
 import { attachSlova } from './slova.mjs';
 import { attachFyziq } from './fyziq.mjs';
+import { attachHrad } from './hrad.mjs';
 
 const STEP_MS = 1000 / 60;
 const SNAPSHOT_STEP = 3;
@@ -67,6 +68,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
   const slova = attachSlova(io, { secret: bumSecret });
   // FyziQ Hry: opakovací hry pro třídu, jmenný prostor /fyziq (stejné tajemství, druh tokenu „fqtok“)
   const fyziq = attachFyziq(io, { secret: bumSecret });
+  // Hradiště: oznámení pro vesnickou strategii, jmenný prostor /hrad (stejné tajemství, druh tokenu „htok“)
+  const hrad = attachHrad(io, { secret: bumSecret });
   const rooms = new Map();
   let tick = 0;
   let previous = performance.now();
@@ -241,8 +244,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
     }
   }, STEP_MS);
 
-  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); lode.close(); front.close(); slova.close(); fyziq.close(); });
-  return { http, io, bum, zima, florbal, sachy, lode, front, slova, fyziq, close: () => io.close() };
+  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); lode.close(); front.close(); slova.close(); fyziq.close(); hrad.close(); });
+  return { http, io, bum, zima, florbal, sachy, lode, front, slova, fyziq, hrad, close: () => io.close() };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

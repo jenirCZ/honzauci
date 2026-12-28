@@ -100,3 +100,7 @@ Online taktická střílečka pro až 30 hráčů v místnosti s PINem (`front.m
 - PIN 100000–899999, nejvýš 40 hráčů v místnosti. Když učitel vypadne na 15 s, hra se pozastaví, po 10 minutách se místnost zruší.
 - Přezdívky ani výsledky se neukládají, po zrušení místnosti zmizí.
 - Test: `test/fyziq.test.mjs`.
+
+## Hradiště (`/hrad`)
+
+Vesnická strategie. Stav světa drží PHP + MySQL na Webzdarma, `hrad.mjs` jen okamžitě doručuje podepsaná oznámení (útok, hlášení, quest, zpráva kmene) a počet připojených. Přihlášení tokenem druhu `htok`, oznámení druhu `hnot` (platí 60 s, každé jen jednou). Bez živého serveru se hra ptá PHP sama.
