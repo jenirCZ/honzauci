@@ -104,3 +104,15 @@ Online taktická střílečka pro až 30 hráčů v místnosti s PINem (`front.m
 ## Hradiště (`/hrad`)
 
 Vesnická strategie. Stav světa drží PHP + MySQL na Webzdarma, `hrad.mjs` jen okamžitě doručuje podepsaná oznámení (útok, hlášení, quest, zpráva kmene) a počet připojených. Přihlášení tokenem druhu `htok`, oznámení druhu `hnot` (platí 60 s, každé jen jednou). Bez živého serveru se hra ptá PHP sama.
+
+## Honzův kabinet (`/kabinet`)
+
+Živá hra s třídou (kvíz na projekci, odpovědi z mobilů) pro `https://honzauci.cz/honzuv-kabinet/`. Kód je v `kabinet.mjs`, ostatní jmenné prostory se nemění.
+
+- Hru zakládá PHP a podepíše ji (druh `kbhra`), učitelova stránka ji předá po částech událostí `hra`. Server pak řídí čas, odpovědi, body i pořadí.
+- Přihlášení: token z PHP druhu `kbtok` (`h` = učitel, `p` = žák), tajemství `BUM_SECRET`.
+- Server posílá `v` (celý pohled učitele nebo žáka) jen při změně, `stav` (podepsaný průběžný stav, druh `kbstav`) po každé otázce. PHP ho uloží a na konci z něj vytvoří výsledky.
+- Výpadek serveru: učitelova stránka po 12 s převede hru zpět na PHP a pokračuje od poslední vyhodnocené otázky. Po restartu serveru se hra obnoví z PHP.
+- Nejvýš 150 hráčů ve hře. Bez učitele se automatický průběh po 15 s pozastaví, po 20 minutách se hra zruší.
+- Pravidla bodování a porovnání odpovědí jsou stejná jako v `live.php`, měň je na obou místech současně.
+- Test: `test/kabinet.test.mjs`.
