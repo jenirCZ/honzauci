@@ -810,7 +810,7 @@ function generate(id) {
   const startPoint2 = (team, n) => starts ? starts[team][n] : firstLine(team, n);
   let forward2 = plan?.forward ?? [[], []];
   const lanes2 = plan?.lanes ?? [-24, 0, 24], middle2 = plan?.mid ?? 1.4, flank2 = plan?.flank ?? [-26, 26, 52];
-  const { sin: sin7, cos: cos6, hypot: hypot6, abs: abs6, max: max8, min: min8, exp: exp3, floor: floor2, PI: PI5 } = Math, r = rng(194406 + id);
+  const { sin: sin7, cos: cos6, hypot: hypot7, abs: abs6, max: max8, min: min8, exp: exp4, floor: floor3, PI: PI5 } = Math, r = rng(194406 + id);
   const houses2 = plan?.houses ?? [
     [-10, 28, 10, 10, 0],
     [11, 29, 10, 10, 2],
@@ -845,22 +845,22 @@ function generate(id) {
     let h = 2.65 * Math.tanh(-x * 0.075) + 1.4 * sin7(z * 0.13) * sin7(x * 0.084) + 0.48 * cos6(z * 0.135) + 0.24 * sin7(z * 0.3 + x * 0.37) + 0.15 * sin7(x * 0.53) * cos6(z * 0.6);
     const shoulder = clamp((abs6(x) - 3.4) / 16);
     h = h * (0.19 + 0.81 * shoulder) + (0.42 * cos6(z * 0.135) - 0.038 * x) * (1 - shoulder);
-    if (id === 1) h = 0.38 * cos6(0.18 * z) + 0.92 * sin7(z * 0.105 + x * 0.134) + 3.6 * (1 - exp3(-((x + 3 * sin7(0.125 * z)) ** 2) / 410)) + 0.32 * cos6(0.42 * x + 0.21 * z);
+    if (id === 1) h = 0.38 * cos6(0.18 * z) + 0.92 * sin7(z * 0.105 + x * 0.134) + 3.6 * (1 - exp4(-((x + 3 * sin7(0.125 * z)) ** 2) / 410)) + 0.32 * cos6(0.42 * x + 0.21 * z);
     if (id === 2) h = 1.76 * sin7(x * 0.097 + z * 0.074) + 0.92 * cos6(z * 0.178 - x * 0.094) + 0.29 * sin7(x * 0.29 - z * 0.38) + 0.18 * cos6(z * 0.44);
     if (id === 3) h = (0.39 * sin7(x * 0.26) * cos6(z * 0.16) + 0.12 * sin7(0.7 * x + 0.46 * z)) * clamp((min8(...[-23, -6, 7, 23].map((t) => abs6(x - t))) - 1.9) / 2);
     return h + max8(0, abs6(x) - 74) * 0.56 + max8(0, abs6(z) - 82) * 0.3;
   }
   const HALF2 = max8(MAXX2, MAXZ2) + (big ? 14 : 12), N = HALF2 * 4 + 1, H = new Float32Array(N * N);
-  for (let i = 0; i < H.length; i++) H[i] = relief(i % N * 0.5 - HALF2, floor2(i / N) * 0.5 - HALF2);
+  for (let i = 0; i < H.length; i++) H[i] = relief(i % N * 0.5 - HALF2, floor3(i / N) * 0.5 - HALF2);
   function stamp(l, n, r2, s, fn) {
-    const a = max8(0, Math.ceil((l + HALF2) * 2)), b = min8(N - 1, floor2((r2 + HALF2) * 2)), c = max8(0, Math.ceil((n + HALF2) * 2)), d = min8(N - 1, floor2((s + HALF2) * 2));
+    const a = max8(0, Math.ceil((l + HALF2) * 2)), b = min8(N - 1, floor3((r2 + HALF2) * 2)), c = max8(0, Math.ceil((n + HALF2) * 2)), d = min8(N - 1, floor3((s + HALF2) * 2));
     for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) H[j * N + i] = fn(H[j * N + i], i * 0.5 - HALF2, j * 0.5 - HALF2);
   }
   for (const [a, b, k, d] of pits2) {
     const R = k * 1.35;
     stamp(a - R, b - R, a + R, b + R, (h, x, z) => {
-      const p = hypot6(a - x, b - z) / k;
-      return h + d * (0.32 * exp3(-((p - 0.85) ** 2) * 16) - exp3(-p * p * 3));
+      const p = hypot7(a - x, b - z) / k;
+      return h + d * (0.32 * exp4(-((p - 0.85) ** 2) * 16) - exp4(-p * p * 3));
     });
   }
   for (const [depth, width, ...line] of plan?.trenches ?? []) {
@@ -869,10 +869,10 @@ function generate(id) {
       let d = 99;
       for (let i = 1; i < line.length; i++) {
         const [a, b] = line[i - 1], u = line[i][0] - a, v = line[i][1] - b, t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v));
-        d = min8(d, hypot6(x - a - u * t, z - b - v * t));
+        d = min8(d, hypot7(x - a - u * t, z - b - v * t));
       }
       const s = clamp((d - width * 0.5) / 0.85);
-      return h - depth * (1 - s * s * (3 - 2 * s)) + 0.24 * exp3(-(((d - width * 0.5 - 1.25) / 0.55) ** 2));
+      return h - depth * (1 - s * s * (3 - 2 * s)) + 0.24 * exp4(-(((d - width * 0.5 - 1.25) / 0.55) ** 2));
     });
   }
   function sampled(x, z) {
@@ -888,7 +888,7 @@ function generate(id) {
   });
   const ground2 = sampled;
   const boxes2 = [], props2 = [], rubble2 = [], trees2 = [], doors2 = [], windows2 = [], facades2 = [], posts2 = [], nests2 = [];
-  const MID = Math.ceil((HALF2 + 16) / 4), CN = MID * 2, cells = Array.from({ length: CN * CN }, () => []), cell = (x) => clamp(floor2(x / 4) + MID, 0, CN - 1);
+  const MID = Math.ceil((HALF2 + 16) / 4), CN = MID * 2, cells = Array.from({ length: CN * CN }, () => []), cell = (x) => clamp(floor3(x / 4) + MID, 0, CN - 1);
   function add(x, y, z, w, h, d, m, c = 16777215) {
     const q = { x, y, z, w, h, d, m, c, l: x - w / 2, r: x + w / 2, b: y - h / 2, t: y + h / 2, n: z - d / 2, s: z + d / 2 };
     boxes2.push(q);
@@ -897,11 +897,11 @@ function generate(id) {
   }
   const local2 = (x, z) => cells[cell(x) + CN * cell(z)];
   function upstairs(x, z, w, d, y, n) {
-    const along = d >= 9.9, L = (along ? d : w) / 2 - 0.24, W = (along ? w : d) / 2 - 0.24, a = n & 1 ? 1 : -1, b = n & 2 ? 1 : -1, wide = 1.16, top = 3.44, rise = top / 11;
-    const at = (u, v) => along ? [x + v * b, z + u * a] : [x + u * a, z + v * b];
+    const along2 = d >= 9.9, L = (along2 ? d : w) / 2 - 0.24, W = (along2 ? w : d) / 2 - 0.24, a = n & 1 ? 1 : -1, b = n & 2 ? 1 : -1, wide = 1.16, top = 3.44, rise = top / 11;
+    const at = (u, v) => along2 ? [x + v * b, z + u * a] : [x + u * a, z + v * b];
     const slab = (u, U, v, V, low, high, m = "wood", c = 14728594) => {
       const [X2, Z2] = at((u + U) / 2, (v + V) / 2);
-      add(X2, y + (low + high) / 2, Z2, along ? V - v : U - u, high - low, along ? U - u : V - v, m, c);
+      add(X2, y + (low + high) / 2, Z2, along2 ? V - v : U - u, high - low, along2 ? U - u : V - v, m, c);
     };
     const s = W - wide, foot = 1.16, open = 1.34, end = foot + 3;
     for (let i = 0; i < 10; i++) slab(foot + i * 0.3, foot + (i + 1) * 0.3, s, W, 0, (i + 1) * rise, "wood", i % 2 ? 15123610 : 15913640);
@@ -1112,7 +1112,7 @@ function generate(id) {
     return null;
   }
   function move2(p, dx, dz) {
-    const r2 = 0.32, steps = max8(1, Math.ceil(hypot6(dx, dz) / 0.12)), top = p.y + 1.795 - drop(p);
+    const r2 = 0.32, steps = max8(1, Math.ceil(hypot7(dx, dz) / 0.12)), top = p.y + 1.795 - drop(p);
     const shin = p.y + (p.air ? 0.019 : 0.42);
     for (let n = 0; n < steps; n++) {
       let x = clamp(p.x + dx / steps, -MAXX2, MAXX2), z = clamp(p.z + dz / steps, -MAXZ2, MAXZ2);
@@ -1203,7 +1203,7 @@ function generate(id) {
   {
     const stand = (x, z, yaw) => {
       const px = x + sin7(yaw) * 0.86, pz = z + cos6(yaw) * 0.86, y = ground2(px, pz);
-      if (obstructed2(px, y, pz, 1.5, 0.33) || nests2.some((n) => hypot6(n.x - x, n.z - z) < (big ? 24 : 19))) return false;
+      if (obstructed2(px, y, pz, 1.5, 0.33) || nests2.some((n) => hypot7(n.x - x, n.z - z) < (big ? 24 : 19))) return false;
       const clear = (a) => trace2(x, y + 1.42, z, -sin7(yaw + a), 0, -cos6(yaw + a), 34);
       if (clear(0) < 16 || clear(-0.3) + clear(0.3) < 30) return false;
       nests2.push({ x, z, y: y + 1.3, px, pz, yaw, team: z > 0 ? 0 : 1 });
@@ -1223,7 +1223,7 @@ function generate(id) {
     }
   }
   const X = MAXX2 * 2 + 1, Z = MAXZ2 * 2 + 1, sz = X * Z, walk = new Uint8Array(sz), toll = new Float32Array(sz).fill(1);
-  const gx = (i) => i % X - MAXX2, gz = (i) => floor2(i / X) - MAXZ2;
+  const gx = (i) => i % X - MAXX2, gz = (i) => floor3(i / X) - MAXZ2;
   for (let i = 0; i < sz; i++) {
     const x = gx(i), z = gz(i), y = ground2(x, z);
     walk[i] = +(y >= deep + 0.3 && !obstructed2(x, y, z, 1.79, 0.4));
@@ -1263,7 +1263,7 @@ function generate(id) {
       for (let dz = -k; dz <= k; dz++) for (let dx = -k; dx <= k; dx += abs6(dz) === k ? 1 : 2 * k) {
         const a = cx + dx, b = cz + dz;
         if (a < 0 || b < 0 || a >= X || b >= Z || !walk[a + b * X]) continue;
-        const d = hypot6(a - MAXX2 - x, b - MAXZ2 - z);
+        const d = hypot7(a - MAXX2 - x, b - MAXZ2 - z);
         if (d < near2) {
           near2 = d;
           best = a + b * X;
@@ -1289,9 +1289,9 @@ function generate(id) {
     const a = index(p.x, p.z), b = index(x, z);
     if (a === b) return [[x, z]];
     if (!walk[a] || !walk[b]) return [];
-    const bx = b % X, bz = floor2(b / X), open = ++search * 2, done = open + 1;
+    const bx = b % X, bz = floor3(b / X), open = ++search * 2, done = open + 1;
     const ahead = (i) => {
-      const u = abs6(i % X - bx), v = abs6(floor2(i / X) - bz);
+      const u = abs6(i % X - bx), v = abs6(floor3(i / X) - bz);
       return (u + v - 0.5858 * min8(u, v)) * (big ? 1.3 : 1.001);
     };
     let n = 1;
@@ -1466,12 +1466,12 @@ function lowRoof(p, from, to) {
   return false;
 }
 function floorAt(p, previous) {
-  let floor2 = ground(p.x, p.z);
+  let floor3 = ground(p.x, p.z);
   for (const b of local(p.x, p.z)) {
-    if (b.t <= floor2 || b.t > previous + (p.air ? 0.025 : STAIR)) continue;
-    if (overlaps(b, p.x, p.z, radius - 3e-3)) floor2 = b.t;
+    if (b.t <= floor3 || b.t > previous + (p.air ? 0.025 : STAIR)) continue;
+    if (overlaps(b, p.x, p.z, radius - 3e-3)) floor3 = b.t;
   }
-  return floor2;
+  return floor3;
 }
 function ceiling(p) {
   let limit = Infinity;
@@ -1543,25 +1543,25 @@ function drive(p, x, z, dt) {
     p.vx = (p.x - oldX) / dt;
     p.vz = (p.z - oldZ) / dt;
   }
-  let floor2 = floorAt(p, oldY);
-  if (floor2 > oldY && lowRoof(p, oldY, floor2)) {
+  let floor3 = floorAt(p, oldY);
+  if (floor3 > oldY && lowRoof(p, oldY, floor3)) {
     const X = p.x, Z = p.z;
     p.x = oldX;
-    floor2 = floorAt(p, oldY);
-    if (lowRoof(p, oldY, floor2)) {
+    floor3 = floorAt(p, oldY);
+    if (lowRoof(p, oldY, floor3)) {
       p.x = X;
       p.z = oldZ;
-      floor2 = floorAt(p, oldY);
-      if (lowRoof(p, oldY, floor2)) {
+      floor3 = floorAt(p, oldY);
+      if (lowRoof(p, oldY, floor3)) {
         p.x = oldX;
-        floor2 = floorAt(p, oldY);
+        floor3 = floorAt(p, oldY);
         p.vx = 0;
       }
       p.vz = 0;
     } else p.vx = 0;
   }
   p.land = max4(0, p.land - dt * 4);
-  if (p.air || p.jy > 0 || oldY - floor2 > STAIR + 0.03) {
+  if (p.air || p.jy > 0 || oldY - floor3 > STAIR + 0.03) {
     if (!p.air) p.grace = 0.085;
     p.air = true;
     p.y += p.jy * dt - GRAVITY / 2 * dt * dt;
@@ -1573,17 +1573,17 @@ function drive(p, x, z, dt) {
         p.jy = 0;
       }
     }
-    if (p.y <= floor2) {
+    if (p.y <= floor3) {
       p.fell = -p.jy;
       p.impact = clamp((p.fell - 3) / 9);
       p.land = p.impact ? 1 : 0;
-      p.y = floor2;
+      p.y = floor3;
       p.jy = 0;
       p.air = false;
       p.vault = 0;
     }
   } else {
-    p.y = floor2;
+    p.y = floor3;
     p.jy = 0;
     p.air = false;
   }
@@ -1899,31 +1899,112 @@ var difficulty = (n) => Number.isInteger(n) && n >= 0 && n < ranks.length ? n : 
 // zdroj/game/weapons.js
 var primary = [0, 1, 2, 4, 5, 6, 7];
 var mag = [30, 8, 5, 7, 32, 32, 50, 10];
-var reserve = [120, 64, 35, 49, 128, 128, 150, 60];
-var load = [2.04, 1.66, 2.52, 1.37, 2.23, 2.31, 4.15, 2.87];
-var interval = [0.095, 0.302, 1.1, 0.22, 0.11, 0.102, 0.054, 0.78];
-var power = [30, 65, 112, 35, 32, 29, 37, 87];
-var spread = [0.017, 9e-3, 0.038, 0.018, 0.014, 0.019, 0.027, 8e-3];
+var reserve = [120, 64, 35, 49, 128, 128, 200, 60];
+var load = [2.3, 1.9, 3.1, 1.55, 2.5, 2.5, 5.2, 3.2];
+var interval = [0.086, 0.24, 1.35, 0.17, 0.12, 0.109, 0.05, 0.98];
+var power = [36, 82, 112, 40, 31, 30, 46, 92];
+var spread = [0.021, 0.018, 0.03, 0.02, 0.018, 0.022, 0.03, 0.02];
+var aimed = [28e-4, 11e-4, 6e-4, 42e-4, 24e-4, 34e-4, 9e-3, 12e-4];
 var automatic = (w) => w === 0 || w === 4 || w === 5 || w === 6;
 
+// zdroj/game/ballistics.js
+var { exp: exp3, log } = Math;
+var muzzle = [285, 853, 823, 253, 381, 365, 755, 744];
+var slow = [11e-4, 9e-4, 9e-4, 12e-4, 17e-4, 17e-4, 9e-4, 9e-4];
+var flight = (w, s) => (exp3(slow[w] * s) - 1) / (slow[w] * muzzle[w]);
+var travelled = (w, t) => log(1 + slow[w] * muzzle[w] * t) / slow[w];
+var force = (w, s) => exp3(-1.4 * slow[w] * s);
+
+// zdroj/game/squads.js
+var { floor: floor2, hypot: hypot4, random: random2 } = Math;
+var BOUND = 5;
+var squadOf = (p) => p.team * 8 + floor2((p.id >> 1) / 5);
+var inOrders = (g) => g.mode === 0 || g.mode === 2;
+function brief(g) {
+  if (g.mode === 6 || g.mode === 4 || g.t < (g.briefed || 0)) return;
+  g.briefed = g.t + 1;
+  g.orders ??= {};
+  const squads = {};
+  for (const p of g.players) if (p.hp) (squads[squadOf(p)] ??= []).push(p);
+  for (const [key, men] of Object.entries(squads)) {
+    const team = men[0].team, x = men.reduce((s, p) => s + p.x, 0) / men.length, z = men.reduce((s, p) => s + p.z, 0) / men.length;
+    let foe = null, near2 = 1e9;
+    for (const q of g.players) if (q.hp && q.team !== team) {
+      const l = hypot4(q.x - x, q.z - z);
+      if (l < near2) {
+        near2 = l;
+        foe = q;
+      }
+    }
+    const size = g.players.filter((p) => squadOf(p) === +key).length;
+    let o = g.orders[key];
+    const beaten = size > 2 && men.filter((p) => p.hp > 55).length <= size * 0.5 && near2 < 55;
+    if (!o || g.t > o.until || beaten && o.kind !== "back" && !o.beaten) {
+      const others = Object.entries(g.orders).filter(([k, v]) => k !== key && k >> 3 === team && squads[k] && v.until > g.t), busy = others.some(([, v]) => v.kind === "advance" || v.kind === "flank");
+      const behind = (g.score?.[1 - team] || 0) - (g.score?.[team] || 0), eager = (behind > 4 ? 0.15 : 0) + (g.time < 60 ? 0.3 : 0), r = random2();
+      let kind = r < 0.24 - eager && o?.kind !== "hold" && (busy || !others.length) ? "hold" : r < 0.46 && men.length > 1 && near2 < 85 ? "flank" : "advance", home2 = null;
+      if (beaten && foe) {
+        const l = near2 || 1, X = x + (x - foe.x) / l * 24, Z = z + (z - foe.z) / l * 24;
+        if (reachable(X, Z)) {
+          kind = "back";
+          home2 = [X, Z];
+        }
+      }
+      o = g.orders[key] = { kind, home: home2, beaten, side: random2() < 0.5 ? 1 : -1, from: g.t + random2() * BOUND, until: g.t + (kind === "hold" ? 7 + random2() * 7 : kind === "back" ? 8 + random2() * 4 : 18 + random2() * 14) };
+      if (kind === "flank") {
+        const mate = others.find(([, v]) => v.kind === "advance");
+        if (mate && random2() < 0.6) {
+          mate[1].kind = "hold";
+          mate[1].until = g.t + 7 + random2() * 4;
+        }
+      }
+    }
+    o.alive = men.length;
+    o.foe = foe ? { x: foe.x, y: ground(foe.x, foe.z), z: foe.z, c: 0, lie: 0, lean: 0, yaw: 0 } : null;
+    o.near = near2;
+  }
+}
+var orderOf = (g, p) => g.orders?.[squadOf(p)];
+function holds(g, p, urge) {
+  const o = orderOf(g, p);
+  if (!o?.foe || !g.diff || urge > 0.4 || g.mode === 2 && g.time < 60) return false;
+  if (inOrders(g)) {
+    if (o.kind === "hold") return o.near < 72;
+    if (o.kind === "back") return !o.home || hypot4(p.x - o.home[0], p.z - o.home[1]) < 7;
+  }
+  if (g.mode > 2 && (g.time < 70 || o.near > 40)) return false;
+  return o.near < 62 && o.alive > 1 && ((p.id >> 1) % 5 & 1) !== (floor2((g.t - o.from) / BOUND) & 1);
+}
+function approach2(g, p, t, skill) {
+  const o = orderOf(g, p), l = hypot4(t.x - p.x, t.z - p.z);
+  if (o?.kind === "back" && o.home) return o.home;
+  const w = o?.kind === "flank" && g.diff ? o.side * min22(26, l * 0.45) : ((p.id >> 1) % 3 - 1) * skill.flank * 20;
+  if (l > 24 && w) {
+    const X = t.x - (t.z - p.z) / l * w, Z = t.z + (t.x - p.x) / l * w;
+    if (reachable(X, Z)) return [X, Z];
+  }
+  return [t.x, t.z];
+}
+var min22 = (a, b) => a < b ? a : b;
+
 // zdroj/game/tactics.js
-var { abs: abs4, hypot: hypot4, round: round2, atan2, sin: sin5, cos: cos4, PI: PI3, random: random2 } = Math;
+var { abs: abs4, hypot: hypot5, round: round2, atan2, sin: sin5, cos: cos4, PI: PI3, random: random3 } = Math;
 var hidden = (threat, x, z, c = 1) => !visible(threat, { x, z, y: ground(x, z), c }, c ? 1.54 : 1.72);
 function findCover(p, threat, reach2, { away = false, goal = null, taken = [] } = {}) {
-  const px = round2(p.x), pz = round2(p.z), now = hypot4(threat.x - p.x, threat.z - p.z), aim = goal ? hypot4(goal.x - p.x, goal.z - p.z) : 0, best = [];
+  const px = round2(p.x), pz = round2(p.z), now = hypot5(threat.x - p.x, threat.z - p.z), aim = goal ? hypot5(goal.x - p.x, goal.z - p.z) : 0, best = [];
   for (let dz = -reach2; dz <= reach2; dz++) for (let dx = -reach2; dx <= reach2; dx++) {
     const far2 = dx * dx + dz * dz;
     if (far2 > reach2 * reach2) continue;
     const x = px + dx, z = pz + dz, bits = shield(x, z);
     if (!bits) continue;
-    const a = threat.x - x, b = threat.z - z, l = hypot4(a, b);
+    const a = threat.x - x, b = threat.z - z, l = hypot5(a, b);
     if (l < 8) continue;
     const d = round2(-atan2(a, -b) / (PI3 / 4)) & 7;
     if (!(bits >> d & 1)) continue;
     const tall = !!(bits >> 8 + d & 1);
-    let price = Math.sqrt(far2) * 1.1 + random2() * 2 + (tall ? 1.2 : 0) + (away ? (now - l) * 0.7 : abs4(l - now * 0.82) * 0.16);
-    if (goal) price += Math.max(0, hypot4(goal.x - x, goal.z - z) - aim) * 0.5;
-    for (const t of taken) if (hypot4(t.x - x, t.z - z) < 1.9) price += 30;
+    let price = Math.sqrt(far2) * 1.1 + random3() * 2 + (tall ? 1.2 : 0) + (away ? (now - l) * 0.7 : abs4(l - now * 0.82) * 0.16);
+    if (goal) price += Math.max(0, hypot5(goal.x - x, goal.z - z) - aim) * 0.5;
+    for (const t of taken) if (hypot5(t.x - x, t.z - z) < 1.9) price += 30;
     let i = best.length;
     while (i && best[i - 1].price > price) i--;
     if (i < 5) {
@@ -1935,7 +2016,7 @@ function findCover(p, threat, reach2, { away = false, goal = null, taken = [] } 
     if (o.price > 28 || !hidden(threat, o.x, o.z)) continue;
     const look = (x, z, c = 0) => visible(threat, { x, z, y: ground(x, z), c }, 1.5);
     if (look(o.x, o.z)) return { x: o.x, z: o.z, out: null };
-    const yaw = -atan2(threat.x - o.x, o.z - threat.z), s = random2() < 0.5 ? 1 : -1;
+    const yaw = -atan2(threat.x - o.x, o.z - threat.z), s = random3() < 0.5 ? 1 : -1;
     for (const w of [0.8 * s, -0.8 * s, 1.4 * s, -1.4 * s]) {
       const x = o.x + cos4(yaw) * w, z = o.z - sin5(yaw) * w;
       if (abs4(x) < MAXX && abs4(z) < MAXZ && !obstructed(x, ground(x, z), z, 1.8, 0.36) && look(x, z)) return { x: o.x, z: o.z, out: [x, z] };
@@ -1945,7 +2026,7 @@ function findCover(p, threat, reach2, { away = false, goal = null, taken = [] } 
   return null;
 }
 function aside(p, spot, side) {
-  const dx = spot.x - p.x, dz = spot.z - p.z, l = hypot4(dx, dz) || 1;
+  const dx = spot.x - p.x, dz = spot.z - p.z, l = hypot5(dx, dz) || 1;
   for (const s of [side, -side]) for (const w of [20, 13]) {
     const x = round2(p.x + dx * 0.62 - dz / l * s * w), z = round2(p.z + dz * 0.62 + dx / l * s * w);
     if (abs4(x) < MAXX - 2 && abs4(z) < MAXZ - 2 && reachable(x, z) && hidden(spot, x, z, 0)) return [x, z];
@@ -1954,7 +2035,7 @@ function aside(p, spot, side) {
 }
 
 // zdroj/game/sim.js
-var { cos: cos5, sin: sin6, atan2: atan22, hypot: hypot5, PI: PI4, min: min6, max: max6, abs: abs5, random: random3, round: round3 } = Math;
+var { cos: cos5, sin: sin6, atan2: atan22, hypot: hypot6, PI: PI4, min: min6, max: max6, abs: abs5, random: random4, round: round3 } = Math;
 var planned = 0;
 var looked = 0;
 var bots = ["Lewis", "Varga", "Miller", "Keller", "Novák", "Wolf", "Morgan", "Otto", "Davis", "Richter", "Taylor", "Weber", "Clark", "Brandt", "Baker", "Adler", "Evans", "Lang", "Mason", "Fischer", "Bell", "Seidel", "Grant", "Braun", "Hayes", "Vogel", "Walker", "Busch", "Wilson", "Koch"];
@@ -1967,10 +2048,10 @@ function faces(a, b) {
   const from = sight(a), to = target(b);
   return -atan22(to.x - from.x, from.z - to.z);
 }
-var dist = (a, b) => hypot5(a.x - b.x, a.z - b.z);
+var dist = (a, b) => hypot6(a.x - b.x, a.z - b.z);
 function makeSim(mode, diff, name, weapon, size = 5) {
   size = [5, 10, 15].includes(size) ? size : 5;
-  let g = { size, map: mapId, mode, diff: difficulty(diff), score: [0, 0], time: timeLimit[mode], t: 0, round: 1, end: 0, roundwin: -1, winner: -1, smokes: [], drops: [], flags: flags.map(([x, z]) => ({ x, z, value: 0, team: -1 })), players: [], events: [], bombs: [], serial: 0, station: -1, progress: [0, 0], operator: [-1, -1], reason: "" };
+  let g = { size, map: mapId, mode, diff: difficulty(diff), score: [0, 0], time: timeLimit[mode], t: 0, round: 1, end: 0, roundwin: -1, winner: -1, smokes: [], bullets: [], drops: [], flags: flags.map(([x, z]) => ({ x, z, value: 0, team: -1 })), players: [], events: [], bombs: [], serial: 0, station: -1, progress: [0, 0], operator: [-1, -1], reason: "" };
   for (let id = 0; id < size * 2; id++) {
     const p = { id, team: id % 2, name: id ? bots[id] : name, bot: id !== 0, gun: id ? [0, 4, 0, 5, 7, 1, 6, 0, 2, 7][id % 10] : weapon, k: 0, d: 0, life: 0 };
     p.loadout = p.gun;
@@ -1988,14 +2069,14 @@ function spawn(p, g) {
     let best = -1;
     for (let n = 0; n < 15; n++) {
       const [a, b] = startPoint(p.team, n);
-      const gap = min6(...g.players.filter((o) => o.hp && o !== p).map((o) => hypot5(a - o.x, b - o.z) * (o.team === p.team ? 5 : 1)), 42) + random3() * 4;
+      const gap = min6(...g.players.filter((o) => o.hp && o !== p).map((o) => hypot6(a - o.x, b - o.z) * (o.team === p.team ? 5 : 1)), 42) + random4() * 4;
       if (gap > best) {
         x = a;
         z = b;
         best = gap;
       }
     }
-    const close = (a, b, own) => min6(99, ...g.players.filter((o) => o.hp && o !== p && o.team === p.team === own).map((o) => hypot5(a - o.x, b - o.z)));
+    const close = (a, b, own) => min6(99, ...g.players.filter((o) => o.hp && o !== p && o.team === p.team === own).map((o) => hypot6(a - o.x, b - o.z)));
     const safe = forward[p.team].filter(([a, b]) => close(a, b, false) > 46 && close(a, b, true) > 1.6);
     const foes = g.players.filter((o) => o.hp > 0 && o.team !== p.team && o.life), unseen = safe.filter(([a, b]) => !foes.some((o) => visible(o, { x: a, y: ground(a, b), z: b, c: 0, lie: 0, lean: 0, yaw: 0 })));
     if (!unseen.length) for (let n = 0; n < 15; n++) {
@@ -2003,14 +2084,15 @@ function spawn(p, g) {
       if (close(a, b, false) > 46 && close(a, b, true) > 1.6 && !foes.some((o) => visible(o, { x: a, y: ground(a, b), z: b, c: 0, lie: 0, lean: 0, yaw: 0 }))) unseen.push([a, b]);
     }
     const list = (unseen.length ? unseen : safe).sort((a, b) => close(...a, false) - close(...b, false)), from = p.d ? list.slice(0, 5) : list;
-    if (from.length) [x, z] = from[Math.floor(random3() * from.length)];
+    if (from.length) [x, z] = from[Math.floor(random4() * from.length)];
   }
   p.life++;
   p.gun = p.loadout ?? p.gun;
+  p.watch = null;
   arise(p, x, z, g.mode === 6 ? atan22(x, z) : p.team ? PI4 : 0);
 }
 function arise(p, x, z, yaw) {
-  Object.assign(p, { x, z, y: ground(x, z), yaw, vx: 0, vz: 0, goX: 0, goZ: 0, air: false, land: 0, impact: 0, grade: 0, ride: 0, sway: 0, grace: 0, buffer: 0, lean: 0, leanV: 0, ready: 0, breath: 1, winded: false, vault: 0, fell: 0, inventory: {}, pitch: 0, c: 0, jy: 0, hp: 100, protected: 2.5, dead: 0, hit: 0, hitdir: 0, last: -10, hurt: -10, slot: 0, w: p.gun, ammo: [mag[p.gun], 7], supply: [reserve[p.gun], 49], reload: 0, cool: 0, gren: 2, smoke: 1, lie: 0, bash: 0, mount: 0, heat: 0, side: 3, fresh: 6, job: null, low: 0, toss: 0, step: 0, motion: 0, run: 0, aim: 0, target: -1, think: random3() * 0.2, shelter: null, search: 0, press: 0, spot: null, goal: null, next: 0, path: [], lane: [1, 0, 1, 2, 2][(p.id >> 1) % 5], raided: false, advance: false, delay: 0.5, positioned: false, silent: 0, clock: 0, nextShot: 0, stuck: 0, burst: 0, wait: 0, weave: 1, input: null });
+  Object.assign(p, { x, z, y: ground(x, z), yaw, vx: 0, vz: 0, goX: 0, goZ: 0, air: false, land: 0, impact: 0, grade: 0, ride: 0, sway: 0, grace: 0, buffer: 0, lean: 0, leanV: 0, ready: 0, breath: 1, winded: false, vault: 0, fell: 0, inventory: {}, pitch: 0, c: 0, jy: 0, hp: 100, protected: 2.5, dead: 0, hit: 0, hitdir: 0, last: -10, hurt: -10, slot: 0, w: p.gun, ammo: [mag[p.gun], 7], supply: [reserve[p.gun], 49], reload: 0, cool: 0, gren: 2, smoke: 1, lie: 0, bash: 0, mount: 0, heat: 0, side: 3, fresh: 6, job: null, low: 0, toss: 0, step: 0, motion: 0, run: 0, aim: 0, target: -1, think: random4() * 0.2, shelter: null, search: 0, press: 0, spot: null, goal: null, next: 0, path: [], lane: [1, 0, 1, 2, 2][(p.id >> 1) % 5], raided: false, advance: false, delay: 0.5, positioned: false, silent: 0, clock: 0, nextShot: 0, stuck: 0, burst: 0, wait: 0, weave: 1, input: null });
 }
 function event(g, type, ...detail) {
   g.events.push([++g.serial, g.t, type, ...detail]);
@@ -2060,10 +2142,10 @@ function discard(g, p, w = p.slot && (p.side ?? 3) !== 3 ? p.side : p.gun, n = w
 var PICK = 1.75;
 function within(g, p) {
   if (!p.hp || p.air || p.lie > 0.1) return null;
-  for (const [i, n] of nests.entries()) if (hypot5(n.px - p.x, n.pz - p.z) < 1.5 && abs5(n.y - 1.3 - p.y) < 1.2 && !g.players.some((q) => q !== p && q.hp && q.mount === i + 1 && !(q.bot && !p.bot && q.team === p.team && g.mode !== 6))) return { nest: i };
+  for (const [i, n] of nests.entries()) if (hypot6(n.px - p.x, n.pz - p.z) < 1.5 && abs5(n.y - 1.3 - p.y) < 1.2 && !g.players.some((q) => q !== p && q.hp && q.mount === i + 1 && !(q.bot && !p.bot && q.team === p.team && g.mode !== 6))) return { nest: i };
   let best = null, near2 = PICK;
   for (const o of g.drops) {
-    const l = hypot5(o.x - p.x, o.z - p.z);
+    const l = hypot6(o.x - p.x, o.z - p.z);
     if (l < near2 && abs5(o.y - p.y) < 1.2 && o.w !== p.gun && o.w !== p.side) {
       near2 = l;
       best = o;
@@ -2131,7 +2213,7 @@ function strike(g, p) {
   if (g.ghost) return;
   let hit = null, near2 = 2.05;
   for (const q of g.players) {
-    if (!q.hp || !hostile(g, p, q) || q.protected > 0 || hypot5(q.x - p.x, q.z - p.z) > 6) continue;
+    if (!q.hp || !hostile(g, p, q) || q.protected > 0 || hypot6(q.x - p.x, q.z - p.z) > 6) continue;
     const b = p.view && g.past ? g.past(q, p.view) : q, l = dist(p, b);
     if (l >= near2 || abs5(b.y - p.y) > 1.5 || l > 0.5 && abs5(angle(-atan22(b.x - p.x, p.z - b.z) - p.yaw)) > 0.85) continue;
     if (trace(p.x, p.y + 0.9, p.z, b.x - p.x, b.y - p.y, b.z - p.z, 1, false) < 0.97) continue;
@@ -2179,9 +2261,9 @@ function fly(b, dt) {
   else b.x = x;
   if (obstructed(b.x, b.y, z, 0.13, 0.09)) b.vz *= -0.42;
   else b.z = z;
-  let floor2 = ground(b.x, b.z) + 0.1, roof = Infinity;
+  let floor3 = ground(b.x, b.z) + 0.1, roof = Infinity;
   for (const o of local(b.x, b.z)) if (b.x > o.l - 0.06 && b.x < o.r + 0.06 && b.z > o.n - 0.06 && b.z < o.s + 0.06) {
-    if (o.t <= b.y + 0.03) floor2 = max6(floor2, o.t + 0.1);
+    if (o.t <= b.y + 0.03) floor3 = max6(floor3, o.t + 0.1);
     else if (o.b >= b.y - 0.02) roof = min6(roof, o.b - 0.08);
   }
   b.y += b.vy * dt;
@@ -2189,8 +2271,8 @@ function fly(b, dt) {
     b.y = roof;
     b.vy = -abs5(b.vy) * 0.3;
   }
-  if (b.y < floor2) {
-    b.y = floor2;
+  if (b.y < floor3) {
+    b.y = floor3;
     b.vy = abs5(b.vy) < 1.2 ? 0 : abs5(b.vy) * 0.36;
     b.vx *= 0.66;
     b.vz *= 0.66;
@@ -2202,8 +2284,8 @@ function lob(g, p, spot, smoke = false) {
   for (let pitch = -0.3; pitch < 0.95; pitch += 0.16) {
     const f = cos5(pitch) * 19, b = { x: from.x, y: from.y - 0.08, z: from.z, vx: -sin6(yaw) * f + p.vx * 0.5, vz: -cos5(yaw) * f + p.vz * 0.5, vy: sin6(pitch) * 18 + 5, t: smoke ? 1.9 : FUSE };
     while (b.t > 0) fly(b, 1 / 30);
-    const d = hypot5(b.x - spot.x, b.z - spot.z) + abs5(b.y - spot.y) * 0.5;
-    if (d < near2 && (smoke || !g.players.some((q) => q.hp && !hostile(g, p, q) && hypot5(b.x - q.x, b.z - q.z) < 9))) {
+    const d = hypot6(b.x - spot.x, b.z - spot.z) + abs5(b.y - spot.y) * 0.5;
+    if (d < near2 && (smoke || !g.players.some((q) => q.hp && !hostile(g, p, q) && hypot6(b.x - q.x, b.z - q.z) < 9))) {
       near2 = d;
       best = pitch;
     }
@@ -2241,7 +2323,7 @@ var scattered = (n, k) => {
 };
 var spreadOf = (p) => {
   const w = p.w;
-  return p.mount ? 8e-3 : (spread[w] * (1 - p.aim * (w === 6 ? 0.64 : 0.93)) + p.motion * (w === 6 ? 0.03 : 0.014) * (1 - 0.5 * p.aim) + (p.air ? 0.05 : 0)) * (1 - p.c * (w === 6 ? 0.6 : 0.3)) * (1 - (p.lie || 0) * (w === 6 ? 0.6 : 0.3));
+  return p.mount ? 45e-4 : (spread[w] * (1 - p.aim) + aimed[w] * p.aim + p.motion * (w === 6 ? 0.03 : 0.014) * (1 - 0.5 * p.aim) + (p.air ? 0.05 : 0)) * (1 - p.c * (w === 6 ? 0.6 : 0.3)) * (1 - (p.lie || 0) * (w === 6 ? 0.6 : 0.3));
 };
 function shoot(g, p, spread2 = -1) {
   if (p.ready > 0 || p.cool > 0 || p.reload > 0 || p.toss > 0 || p.bash > 0 || !p.hp) return;
@@ -2267,39 +2349,59 @@ function shoot(g, p, spread2 = -1) {
     if (p.heat >= 1) p.cool = 2.4;
   } else p.ammo[p.slot]--;
   const noise = spread2 >= 0 ? spread2 : spreadOf(p);
-  const a = p.remote ? scattered(p.seq, 1) : random3(), b = p.remote ? scattered(p.seq, 2) : random3();
-  const yaw = p.yaw + noise * (a * 2 - 1), pitch = p.pitch + noise * (b * 2 - 1);
-  const dx = -sin6(yaw) * cos5(pitch), dy = sin6(pitch), dz = -cos5(yaw) * cos5(pitch), origin = sight(p), { x, y, z } = origin;
-  let range = trace(x, y, z, dx, dy, dz), hit = null, head = false;
-  for (const q of g.players) {
-    if (!q.hp || !hostile(g, p, q) || q.protected > 0) continue;
-    let body = q;
-    if (p.view && g.past) {
-      const a2 = q.x - x, b2 = q.z - z, along = a2 * dx + b2 * dz;
-      if (along < -4 || (a2 - dx * along) ** 2 + (b2 - dz * along) ** 2 > 16 + 0.07 * along * along * dy * dy) continue;
-      body = g.past(q, p.view);
-    }
-    const impact = intersection(body, origin, dx, dy, dz);
-    if (!impact || impact.distance > range + 3e-3) continue;
-    range = impact.distance;
-    hit = q;
-    head = impact.head;
+  const a = p.remote ? scattered(p.seq, 1) : random4(), b = p.remote ? scattered(p.seq, 2) : random4();
+  let yaw = p.yaw + noise * (a * 2 - 1);
+  const pitch = p.pitch + noise * (b * 2 - 1);
+  const mark = p.bot && p.target >= 0 ? g.players[p.target] : null;
+  if (mark) {
+    const l = max6(2, dist(p, mark)), lead = flight(w, l) * (0.45 + 0.12 * g.diff);
+    yaw += angle(faces(p, { x: mark.x + mark.vx * lead, z: mark.z + mark.vz * lead }) - faces(p, mark));
   }
-  event(g, "shot", p.id, w, x, y, z, x + dx * range, y + dy * range, z + dz * range, !!hit);
+  const dx = -sin6(yaw) * cos5(pitch), dy = sin6(pitch), dz = -cos5(yaw) * cos5(pitch), origin = sight(p), { x, y, z } = origin;
+  const range = trace(x, y, z, dx, dy, dz), b0 = { p, w, x, y, z, dx, dy, dz, t: 0, s: 0, end: range, view: p.view }, end = along(b0, range);
+  event(g, "shot", p.id, w, x, y, z, end.x, end.y, end.z, false);
+  if (!g.ghost && advance(g, b0, STEP)) g.bullets.push(b0);
   if (!g.ghost) {
-    for (const q of g.players) if (q.bot && q.hp && q !== hit && hostile(g, p, q)) {
-      const a2 = q.x - x, b2 = q.z - z, along = a2 * dx + b2 * dz;
-      if (along < 3 || along > range + 1.5) continue;
-      if ((a2 - dx * along) ** 2 + (b2 - dz * along) ** 2 < 2.6 && abs5(y + dy * along - q.y - 1) < 2) {
+    for (const q of g.players) if (q.bot && q.hp && hostile(g, p, q)) {
+      const a2 = q.x - x, b2 = q.z - z, far2 = a2 * dx + b2 * dz;
+      if (far2 < 3 || far2 > range + 1.5) continue;
+      if ((a2 - dx * far2) ** 2 + (b2 - dz * far2) ** 2 < 2.6 && abs5(y + dy * far2 - q.y - 1) < 2) {
         q.press = min6(1.7, (q.press || 0) + (power[w] > 60 ? 0.55 : 0.3));
         if (!q.spot) q.spot = { x, y: p.y, z, t: g.t, id: p.id, heard: true };
       }
     }
   }
-  if (hit && !g.ghost) {
-    const n = power[w] * (head ? 2.45 : 1) * (automatic(w) && w !== 6 && range > 32 ? 0.75 : 1) * (p.bot ? w === 6 ? 0.56 : 0.72 : 1);
-    damage(g, p, hit, Math.round(n), head, w);
+}
+var along = (b, s) => ({ x: b.x + b.dx * s, y: b.y + b.dy * s, z: b.z + b.dz * s });
+function advance(g, b, t) {
+  const { p, w } = b, from = max6(0, b.s - 0.1), to = min6(b.end, travelled(w, t)), A = along(b, from), B = along(b, to), L = hypot6(B.x - A.x, B.y - A.y, B.z - A.z) || 1e-3;
+  const dx = (B.x - A.x) / L, dy = (B.y - A.y) / L, dz = (B.z - A.z) / L;
+  let range = L, hit = null, head = false;
+  for (const q of g.players) {
+    if (!q.hp || !hostile(g, p, q) || q.protected > 0) continue;
+    const a = q.x - A.x, c = q.z - A.z, near2 = a * dx + c * dz;
+    if (near2 < -4 || near2 > L + 4 || (a - dx * near2) ** 2 + (c - dz * near2) ** 2 > 16 + 0.07 * near2 * near2 * dy * dy) continue;
+    let body = q;
+    if (b.view && g.past) {
+      const seen2 = b.view + 1e3 * flight(w, from + max6(0, near2));
+      if (seen2 < g.t * 1e3) body = g.past(q, seen2);
+    }
+    const impact = intersection(body, A, dx, dy, dz);
+    if (!impact || impact.distance > range + 3e-3) continue;
+    range = impact.distance;
+    hit = q;
+    head = impact.head;
   }
+  b.t = t;
+  b.s = to;
+  if (hit) {
+    damage(g, p, hit, Math.round(power[w] * force(w, from + range) * (head ? 2.45 : 1) * (p.bot ? w === 6 ? 0.5 : 0.68 : 1)), head, w);
+    return false;
+  }
+  return to < b.end - 1e-3;
+}
+function bullets(g, dt) {
+  if (g.bullets.length) g.bullets = g.bullets.filter((b) => advance(g, b, b.t + dt));
 }
 function choose(p, gun) {
   if (!primary.includes(gun) || p.loadout === gun) return false;
@@ -2411,7 +2513,7 @@ function shelter(g, p, q, skill, scanning, dt) {
     const l = threat ? dist(p, threat) : 0;
     if (!threat || g.t > n.until || q && l < 6.5 || n.phase !== "go" && scanning && q && !hidden(q, n.x, n.z)) {
       p.shelter = n = null;
-      p.search = g.t + (hurt < 0.6 || press > 0.6 ? 0.1 : 2.2 + random3() * 2.6);
+      p.search = g.t + (hurt < 0.6 || press > 0.6 ? 0.1 : 2.2 + random4() * 2.6);
       p.next = 0;
       p.low = 0;
       if (!q && threat && !threat.heard) circle(g, p, threat, skill);
@@ -2419,9 +2521,9 @@ function shelter(g, p, q, skill, scanning, dt) {
   }
   if (!n && threat && scanning && g.t > (p.search || 0) && looked < (g.plans === 1 ? 1 : 2) && !p.air && p.y - ground(p.x, p.z) < 0.6) {
     const l = dist(p, threat), away = p.hp < skill.retreat && hurt < 6, shaken = hurt < 0.9 || press > 0.45;
-    if (l > 8 && (away || shaken || p.reload > 0.5 && l > 11 || !threat.heard && l > 13 && random3() < 0.5 - 0.5 * urge)) {
-      p.search = g.t + 0.7 + random3() * 0.5;
-      if (random3() < (away ? 1 - urge * 0.6 : skill.hide * (1 - urge * 0.8))) {
+    if (l > 8 && (away || shaken || p.reload > 0.5 && l > 11 || !threat.heard && l > 13 && random4() < 0.5 - 0.5 * urge)) {
+      p.search = g.t + 0.7 + random4() * 0.5;
+      if (random4() < (away ? 1 - urge * 0.6 : skill.hide * (1 - urge * 0.8))) {
         looked++;
         const taken = g.players.filter((o) => o !== p && o.hp && o.team === p.team && o.shelter).map((o) => o.shelter);
         n = findCover(p, threat, skill.reach + (away ? 3 : 0), { away, goal: p.goal, taken });
@@ -2433,7 +2535,7 @@ function shelter(g, p, q, skill, scanning, dt) {
             n.away = away;
             n.phase = "go";
             n.t = g.t + n.way.length / 3.6 + 1.6;
-            n.until = g.t + ((away ? 11 : g.mode ? 5 : 7) + random3() * 5) * (1 - 0.55 * urge);
+            n.until = g.t + ((away ? 11 : g.mode ? 5 : 7) + random4() * 5) * (1 - 0.55 * urge);
             n.blank = 0;
             p.low = 0;
             p.next = 0;
@@ -2443,14 +2545,14 @@ function shelter(g, p, q, skill, scanning, dt) {
     }
   }
   if (!n) return 0;
-  const home2 = hypot5(n.x - p.x, n.z - p.z), face = (k = 9) => {
+  const home2 = hypot6(n.x - p.x, n.z - p.z), face = (k = 9) => {
     if (threat) {
       p.yaw += clamp(angle(faces(p, threat) - p.yaw) * min6(1, dt * k), -dt * 8, dt * 8);
       p.pitch += (atan22((q ? target(q).y : (threat.y || 0) + 1.1) - eye(p), max6(2, dist(p, threat))) - p.pitch) * min6(1, dt * 8);
     }
   };
   const slide = (x, z, pace2) => {
-    const dx = x - p.x, dz = z - p.z, l = hypot5(dx, dz);
+    const dx = x - p.x, dz = z - p.z, l = hypot6(dx, dz);
     if (l > 0.12) {
       const v = min6(pace2, Math.sqrt(26 * max6(0, l - 0.08)), l / dt) / l;
       p.wantX = dx * v;
@@ -2461,13 +2563,13 @@ function shelter(g, p, q, skill, scanning, dt) {
   if (n.phase === "go") {
     if (home2 < 0.4) {
       n.phase = "hide";
-      n.t = g.t + 0.35 + random3() * 0.7;
+      n.t = g.t + 0.35 + random4() * 0.7;
     } else if (g.t > n.t) {
       p.shelter = null;
       p.search = g.t + 2;
       return 0;
     } else {
-      while (n.way.length > 1 && hypot5(n.way[0][0] - p.x, n.way[0][1] - p.z) < 0.5) n.way.shift();
+      while (n.way.length > 1 && hypot6(n.way[0][0] - p.x, n.way[0][1] - p.z) < 0.5) n.way.shift();
       const [x, z] = n.way[0] || [n.x, n.z], calm = q && !n.away && home2 < 4.5 && hurt > 0.5 && press < 0.5 && !p.reload;
       crouch(p, home2 < 1.3 ? 1 : 0, dt);
       p.motion = 1;
@@ -2493,11 +2595,11 @@ function shelter(g, p, q, skill, scanning, dt) {
         return 0;
       }
       n.phase = "peek";
-      n.t = g.t + 1.5 + random3() * 1.3;
+      n.t = g.t + 1.5 + random4() * 1.3;
       n.bursts = 0;
       n.seen = false;
       n.since = g.t;
-      n.want = g.diff > 3 ? 1 : 1 + (random3() < 0.5);
+      n.want = g.diff > 3 ? 1 : 1 + (random4() < 0.5);
       p.delay = min6(p.delay, skill.delay * 0.7);
     }
     return 1;
@@ -2509,7 +2611,7 @@ function shelter(g, p, q, skill, scanning, dt) {
   if (p.hurt > n.since && g.diff || press > 0.95 || n.bursts >= n.want || g.t > n.t || p.reload) {
     n.blank = n.seen ? 0 : n.blank + 1;
     n.phase = "hide";
-    n.t = g.t + (0.45 + random3() * 1.1) * (1.35 - g.diff * 0.1) + min6(0.9, press * 0.5);
+    n.t = g.t + (0.45 + random4() * 1.1) * (1.35 - g.diff * 0.1) + min6(0.9, press * 0.5);
     if (n.blank > 1) n.until = 0;
     return 1;
   }
@@ -2520,7 +2622,7 @@ function shelter(g, p, q, skill, scanning, dt) {
   return 2;
 }
 function circle(g, p, spot, skill) {
-  if (random3() > skill.flank || planned >= (g.plans || 5) || p.job) return;
+  if (random4() > skill.flank || planned >= (g.plans || 5) || p.job) return;
   const at = aside(p, spot, p.weave);
   if (!at) return;
   planned++;
@@ -2531,32 +2633,59 @@ function circle(g, p, spot, skill) {
     p.search = g.t + 2.5;
   }
 }
+function overwatch(g, p, skill, dt) {
+  const foe = p.spot || g.orders[squadOf(p)].foe;
+  let n = p.watch;
+  if (n && dist(p, n) > skill.reach + 5) n = p.watch = null;
+  if (!n) {
+    if (looked >= (g.plans === 1 ? 1 : 2) || p.air) return false;
+    looked++;
+    const taken = g.players.filter((o) => o !== p && o.hp && o.team === p.team && (o.watch || o.shelter)).map((o) => o.watch || o.shelter);
+    const c = findCover(p, { c: 0, lie: 0, lean: 0, yaw: 0, ...foe }, skill.reach, { taken }), at = c ? c.out ?? [c.x, c.z] : null, way = at ? route(p, ...at) : [];
+    n = p.watch = { x: at ? at[0] : p.x, z: at ? at[1] : p.z, tall: !!c?.out, low: !!c && !c.out, way: way.length > skill.reach * 2.4 ? [] : way, t: g.t + 5, seed: random4() * 6 };
+    p.path = [];
+    p.next = 0;
+  }
+  while (n.way.length && hypot6(n.way[0][0] - p.x, n.way[0][1] - p.z) < 0.43) n.way.shift();
+  if (n.way.length && g.t < n.t) {
+    crouch(p, 0, dt);
+    walkTo(p, ...n.way[0], 4.6 * skill.pace, dt);
+    p.pitch *= Math.exp(-dt * 8);
+    return true;
+  }
+  crouch(p, n.tall ? 0.4 : n.low && sin6(g.t * 0.9 + n.seed) > 0.25 ? 0 : 1, dt);
+  p.yaw += clamp(angle(faces(p, foe) + 0.42 * sin6(g.t * 0.7 + n.seed) - p.yaw) * min6(1, dt * 3), -dt * 5, dt * 5);
+  p.pitch *= Math.exp(-dt * 4);
+  p.motion = 0;
+  if (p.ammo[p.slot] < mag[p.w] * 0.6) reload(p);
+  return true;
+}
 function volley(g, p, q, skill, loose = 1) {
   if (p.delay > 0 || p.cool > 0 || p.wait > 0 || p.reload || abs5(angle(faces(p, q) - p.yaw)) >= 0.17) return;
   shoot(g, p, (skill.spread + skill.close / max6(dist(p, q), 2)) * loose);
   if (++p.burst >= (p.mount ? skill.burst * 2 + 5 : p.w === 6 ? skill.burst + 3 : automatic(p.w) ? skill.burst : 2)) {
     p.burst = 0;
-    p.wait = skill.pause * (1 + random3() * 0.66);
+    p.wait = skill.pause * (1 + random4() * 0.66);
     if (p.shelter) p.shelter.bursts++;
     if (g.diff >= 3) p.weave *= -1;
   }
 }
 function seek(g, p, skill) {
-  if (p.job || g.t < (p.idle || 0) || g.mode === 4 && (p.id >> 1) % 4 || g.mode === 6 && random3() < 0.6) return;
-  p.idle = g.t + 6 + random3() * 8;
-  if (random3() > 0.3 + g.diff * 0.12) return;
+  if (p.job || g.t < (p.idle || 0) || g.mode === 4 && (p.id >> 1) % 4 || g.mode === 6 && random4() < 0.6) return;
+  p.idle = g.t + 6 + random4() * 8;
+  if (random4() > 0.3 + g.diff * 0.12) return;
   let best = null, near2 = 46;
   const taken = (kind, i) => g.players.some((q) => q !== p && q.hp && (q.job?.kind === kind && q.job.i === i || kind === "nest" && q.mount === i + 1));
   const ahead = p.team ? 1 : -1;
   for (const [i, n] of nests.entries()) {
-    const l = hypot5(n.px - p.x, n.pz - p.z) * 0.7;
+    const l = hypot6(n.px - p.x, n.pz - p.z) * 0.7;
     if (l < near2 && (g.mode === 6 || n.team === p.team) && !taken("nest", i)) {
       near2 = l;
       best = { kind: "nest", i };
     }
   }
   for (const [i, n] of posts.entries()) {
-    const l = hypot5(n.path[0][0] - p.x, n.path[0][1] - p.z) + random3() * 12;
+    const l = hypot6(n.path[0][0] - p.x, n.path[0][1] - p.z) + random4() * 12;
     if (l < near2 && (g.mode === 6 || n.side === ahead) && !taken("post", i)) {
       near2 = l;
       best = { kind: "post", i };
@@ -2567,7 +2696,7 @@ function seek(g, p, skill) {
   p.next = 0;
 }
 function walkTo(p, x, z, pace2, dt) {
-  const dx = x - p.x, dz = z - p.z, l = hypot5(dx, dz) || 1;
+  const dx = x - p.x, dz = z - p.z, l = hypot6(dx, dz) || 1;
   p.yaw += clamp(angle(-atan22(dx, -dz) - p.yaw), -dt * 7, dt * 7);
   p.wantX = dx / l * pace2;
   p.wantZ = dz / l * pace2;
@@ -2592,10 +2721,10 @@ function work(g, p, q, dt) {
       p.job = null;
       return false;
     }
-    const l2 = hypot5(n2.px - p.x, n2.pz - p.z);
+    const l2 = hypot6(n2.px - p.x, n2.pz - p.z);
     if (l2 < 1.1 && !p.air) {
       man(p, j.i);
-      j.until = g.t + 16 + random3() * 16;
+      j.until = g.t + 16 + random4() * 16;
       return true;
     }
     if (l2 < 4 && l2 > 0) {
@@ -2613,7 +2742,7 @@ function work(g, p, q, dt) {
     return false;
   }
   const n = posts[j.i], way = [...n.path, [n.x, n.z]];
-  if (!j.leg && !j.back && hypot5(way[0][0] - p.x, way[0][1] - p.z) > 1.1) {
+  if (!j.leg && !j.back && hypot6(way[0][0] - p.x, way[0][1] - p.z) > 1.1) {
     if (g.t > j.until) p.job = null;
     return false;
   }
@@ -2640,7 +2769,7 @@ function work(g, p, q, dt) {
     } else if (++j.leg >= way.length) {
       j.there = true;
       j.leg = way.length - 1;
-      j.until = g.t + 12 + random3() * 14;
+      j.until = g.t + 12 + random4() * 14;
     }
   } else if (j.stuck > 4) {
     j.back = !j.back;
@@ -2658,7 +2787,7 @@ function brain(g, p, dt) {
   p.next -= dt;
   p.wait -= dt;
   if (g.diff) for (const b of g.bombs) {
-    const dx = p.x - b.x, dz = p.z - b.z, l = hypot5(dx, dz);
+    const dx = p.x - b.x, dz = p.z - b.z, l = hypot6(dx, dz);
     if (!b.smoke && !p.mount && !p.job && l < 6.5 && b.t < 1.5 + g.diff * 0.06 && abs5(b.y - p.y) < 3) {
       p.low = 0;
       p.shelter = null;
@@ -2672,7 +2801,7 @@ function brain(g, p, dt) {
   }
   const scanning = p.think <= 0;
   if (scanning) {
-    p.think = skill.scan * (1 + random3() * 0.75);
+    p.think = skill.scan * (1 + random4() * 0.75);
     let best = -1, near2 = skill.range;
     for (const q2 of g.players) {
       if (!hostile(g, p, q2) || !q2.hp || q2.protected > 0) continue;
@@ -2686,11 +2815,11 @@ function brain(g, p, dt) {
     if (best !== p.target) {
       const known = p.spot?.id === best && !p.spot.heard;
       p.target = best;
-      p.delay = (skill.delay + random3() * skill.jitter) * (known ? 0.45 : 1);
+      p.delay = (skill.delay + random4() * skill.jitter) * (known ? 0.45 : 1);
       if (g.mode !== 4 && best >= 0) p.next = 0;
       p.burst = 0;
-      p.low = best < 0 || near2 < 24 || random3() > 0.22 + g.diff * 0.13 ? 0 : near2 > 40 && random3() < 0.45 ? 2 : 1;
-      p.weave = random3() < 0.5 ? 1 : -1;
+      p.low = best < 0 || near2 < 24 || random4() > 0.22 + g.diff * 0.13 ? 0 : near2 > 40 && random4() < 0.45 ? 2 : 1;
+      p.weave = random4() < 0.5 ? 1 : -1;
     }
   }
   let q = g.players[p.target];
@@ -2706,18 +2835,18 @@ function brain(g, p, dt) {
       near2 = dist(o, p);
       from = o;
     }
-    if (from) p.spot = { x: from.x + (random3() - 0.5) * 7, y: from.y, z: from.z + (random3() - 0.5) * 7, t: g.t, id: from.id, heard: true };
+    if (from) p.spot = { x: from.x + (random4() - 0.5) * 7, y: from.y, z: from.z + (random4() - 0.5) * 7, t: g.t, id: from.id, heard: true };
   }
   if (scanning && p.spot) {
     const age = g.t - p.spot.t, l = dist(p, p.spot);
     if (age > (p.shelter ? 9 : 4) || !g.players[p.spot.id].hp && age > 0.8) p.spot = null;
-    else if (g.diff && p.smoke && q && l > 30 && !p.job && g.t > (g.veil || 0) && !p.reload && !p.toss && !p.ready && random3() < 0.03) {
+    else if (g.diff && p.smoke && q && l > 30 && !p.job && g.t > (g.veil || 0) && !p.reload && !p.toss && !p.ready && random4() < 0.03) {
       g.veil = g.t + 9;
       if (lob(g, p, { x: p.x + (q.x - p.x) * 0.4, y: p.y, z: p.z + (q.z - p.z) * 0.4 }, true)) {
         p.motion = 0;
         return;
       }
-    } else if (g.diff && p.gren && !p.mount && !p.spot.heard && p.shelter?.phase !== "go" && l > 9 && l < 31 && g.t > (g.lob || 0) && !p.reload && !p.toss && !p.ready && random3() < (q ? 0.02 + g.diff * 0.018 : 0.25 + g.diff * 0.15)) {
+    } else if (g.diff && p.gren && !p.mount && !p.spot.heard && p.shelter?.phase !== "go" && l > 9 && l < 31 && g.t > (g.lob || 0) && !p.reload && !p.toss && !p.ready && random4() < (q ? 0.02 + g.diff * 0.018 : 0.25 + g.diff * 0.15)) {
       g.lob = g.t + 0.5;
       if (lob(g, p, p.spot)) {
         g.lob = g.t + 3.6 - g.diff * 0.45;
@@ -2735,7 +2864,7 @@ function brain(g, p, dt) {
     p.low = 0;
     return;
   }
-  if (!fixed && site && (g.mode !== 5 || g.station >= 0 || g.charge.carrier === p.id) && p.team === +(g.station >= 0) && hypot5(p.x - site[0], p.z - site[1]) < 3.1 && (!q || g.station >= 0 && g.time < 9 || g.station < 0 && g.time < 22)) {
+  if (!fixed && site && (g.mode !== 5 || g.station >= 0 || g.charge.carrier === p.id) && p.team === +(g.station >= 0) && hypot6(p.x - site[0], p.z - site[1]) < 3.1 && (!q || g.station >= 0 && g.time < 9 || g.station < 0 && g.time < 22)) {
     p.shelter = null;
     p.motion = 0;
     crouch(p, 1, dt);
@@ -2748,9 +2877,11 @@ function brain(g, p, dt) {
     if (at === 1) return;
     if (at === 2) fixed = true;
   }
-  if (!p.shelter && q && !p.low && g.diff && p.press > 0.9 && dist(p, q) > 22) p.low = random3() < 0.5 ? 2 : 1;
+  const keep = !fixed && !dash && !p.job && g.mode !== 4 && g.mode !== 6 && g.charge?.carrier !== p.id && holds(g, p, urgency(g, p));
+  if (!keep || p.shelter) p.watch = null;
+  if (!p.shelter && q && !p.low && g.diff && p.press > 0.9 && dist(p, q) > 22) p.low = random4() < 0.5 ? 2 : 1;
   const low = !fixed && q && p.low && dist(p, q) > 15 && !p.reload ? p.low : 0;
-  if (!p.shelter) crouch(p, p.mount ? clamp((p.y + 1.44 - nests[p.mount - 1].y) / 0.55) : low || p.job?.there && (p.reload || p.wait > 0.3) ? 1 : 0, dt, low === 2 ? 1 : 0);
+  if (!p.shelter && !(p.watch && !q)) crouch(p, p.mount ? clamp((p.y + 1.44 - nests[p.mount - 1].y) / 0.55) : low || p.job?.there && (p.reload || p.wait > 0.3) ? 1 : 0, dt, low === 2 ? 1 : 0);
   if (q && !dash) {
     p.yaw += clamp(angle(faces(p, q) - p.yaw) * min6(1, dt * skill.turn), -dt * 8, dt * 8);
     const l = dist(p, q), dy = target(q).y - eye(p);
@@ -2758,10 +2889,10 @@ function brain(g, p, dt) {
       const n = nests[p.mount - 1];
       p.yaw = n.yaw + clamp(angle(p.yaw - n.yaw), -span, span);
     }
-    if (l < 1.8 && !fixed && g.diff && p.delay <= 0 && !p.bash && random3() < dt * (2 + g.diff * 2)) strike(g, p);
+    if (l < 1.8 && !fixed && g.diff && p.delay <= 0 && !p.bash && random4() < dt * (2 + g.diff * 2)) strike(g, p);
     p.pitch = atan22(dy, l);
     if (!p.shelter) p.motion = fixed || low ? 0 : skill.strafe * 0.25;
-    const sway = p.weave * cos5(g.t * (1.36 + g.diff * 0.28) + p.id) * skill.strafe, adv = (l > 19 ? 1.13 : l < 5 ? -0.87 : 0) * skill.pace;
+    const sway = p.weave * cos5(g.t * (1.36 + g.diff * 0.28) + p.id) * skill.strafe, adv = (l > 19 ? keep ? 0 : 1.13 : l < 5 ? -0.87 : 0) * skill.pace;
     if (!fixed && !low) {
       p.wantX = cos5(p.yaw) * sway - sin6(p.yaw) * adv;
       p.wantZ = -sin6(p.yaw) * sway - cos5(p.yaw) * adv;
@@ -2778,6 +2909,7 @@ function brain(g, p, dt) {
     }
     if (p.ammo[p.slot] <= mag[p.w] * 0.32) reload(p);
     if (scanning) seek(g, p, skill);
+    if (keep && !p.job && overwatch(g, p, skill, dt)) return;
     if (p.next <= 0 && planned < (g.plans || 5)) {
       planned++;
       const dir = p.team ? -1 : 1;
@@ -2790,33 +2922,22 @@ function brain(g, p, dt) {
       } else if (g.mode === 5 && g.station < 0 && g.charge.carrier === -1 && !p.team) {
         [x, z] = site;
       } else if (site) {
-        x = site[0] + (random3() - 0.5) * 3;
-        z = site[1] + (random3() - 0.5) * 3 + (p.team && g.station < 0 ? -1 : 0);
+        x = site[0] + (random4() - 0.5) * 3;
+        z = site[1] + (random4() - 0.5) * 3 + (p.team && g.station < 0 ? -1 : 0);
       } else if (g.mode === 1) {
         const f = g.flags[p.lane];
-        if (f.team === p.team && random3() < 0.58) {
+        if (f.team === p.team && random4() < 0.58) {
           const targets = g.flags.filter((t) => t.team !== p.team);
-          if (targets.length) p.lane = g.flags.indexOf(targets[Math.floor(random3() * targets.length)]);
+          if (targets.length) p.lane = g.flags.indexOf(targets[Math.floor(random4() * targets.length)]);
         }
-        x = g.flags[p.lane].x + (random3() - 0.5) * 3;
-        z = g.flags[p.lane].z + (random3() - 0.5) * 4;
+        x = g.flags[p.lane].x + (random4() - 0.5) * 3;
+        z = g.flags[p.lane].z + (random4() - 0.5) * 4;
       } else {
         if (g.mode === 6 || abs5(p.z - dir * middle) < 4 || p.z * dir < 0 || g.t > 26 && g.mode === 2) p.advance = true;
         if (p.advance) {
           const enemies = g.players.filter((o) => hostile(g, p, o) && o.hp > 0);
           const t = enemies.sort((a, b) => dist(p, a) - dist(p, b))[0];
-          if (t) {
-            x = t.x;
-            z = t.z;
-            const l = dist(p, t), w = ((p.id >> 1) % 3 - 1) * skill.flank * 30;
-            if (l > 24 && w && g.mode !== 6) {
-              const X = x - (t.z - p.z) / l * w, Z = z + (t.x - p.x) / l * w;
-              if (reachable(X, Z)) {
-                x = X;
-                z = Z;
-              }
-            }
-          }
+          if (t) [x, z] = g.mode === 6 ? [t.x, t.z] : approach2(g, p, t, skill);
         } else {
           if (p.id >= 10) x = forward[0].length ? lanes[(p.id >> 1) % 3] : startPoint(p.team, p.id >> 1)[0] * 0.91;
           x += (p.id >> 1 === 1 ? -2 : 1.55) * dir;
@@ -2825,12 +2946,12 @@ function brain(g, p, dt) {
       }
       p.goal = g.mode ? { x, z } : null;
       p.path = route(p, x, z);
-      p.next = (g.mode === 4 || g.mode === 5 ? 0.77 : 1.35) + random3() * 0.62;
+      p.next = (g.mode === 4 || g.mode === 5 ? 0.77 : 1.35) + random4() * 0.62;
     }
-    while (p.path.length && hypot5(p.path[0][0] - p.x, p.path[0][1] - p.z) < 0.43) p.path.shift();
+    while (p.path.length && hypot6(p.path[0][0] - p.x, p.path[0][1] - p.z) < 0.43) p.path.shift();
     const wp = p.path[0];
     if (wp) {
-      const dx = wp[0] - p.x, dz = wp[1] - p.z, l = hypot5(dx, dz);
+      const dx = wp[0] - p.x, dz = wp[1] - p.z, l = hypot6(dx, dz);
       const turn2 = angle(-atan22(dx, -dz) - p.yaw);
       const wary = !q && g.diff && p.spot && g.t - p.spot.t < 2.4 && dist(p, p.spot) < (p.spot.heard ? 17 : 32);
       if (q && dash) {
@@ -2856,10 +2977,10 @@ function steer(g, p, dt) {
   p.wantX = p.wantZ = 0;
   p.press = max6(0, (p.press || 0) - dt * 0.75);
   brain(g, p, dt);
-  const ax = p.wantX - (p.goX || 0), az = p.wantZ - (p.goZ || 0), a = hypot5(ax, az), room = (p.wantX * (p.goX || 0) + p.wantZ * (p.goZ || 0) < 0 ? 26 : 20) * dt, part = a > room ? room / a : 1;
+  const ax = p.wantX - (p.goX || 0), az = p.wantZ - (p.goZ || 0), a = hypot6(ax, az), room = (p.wantX * (p.goX || 0) + p.wantZ * (p.goZ || 0) < 0 ? 26 : 20) * dt, part = a > room ? room / a : 1;
   p.goX = p.wantX = (p.goX || 0) + ax * part;
   p.goZ = p.wantZ = (p.goZ || 0) + az * part;
-  const speed = hypot5(p.wantX, p.wantZ);
+  const speed = hypot6(p.wantX, p.wantZ);
   p.run += (clamp((speed - 4.8) / 1) - p.run) * (1 - Math.exp(-dt * 7));
   if (p.mount) {
     p.motion = p.vx = p.vz = p.run = 0;
@@ -2872,7 +2993,7 @@ function steer(g, p, dt) {
     if (p.stuck > 0.34) {
       p.next = 0;
       p.stuck = 0;
-      const side = random3() > 0.5 ? 1 : -1;
+      const side = random4() > 0.5 ? 1 : -1;
       p.vx = -p.wantZ * 0.55 * side;
       p.vz = p.wantX * 0.55 * side;
     }
@@ -2889,7 +3010,7 @@ function sabotage(g, dt) {
   for (let i = 0; i < 2; i++) {
     if (active && g.station !== i) continue;
     const [x, z] = radios[i];
-    const user = g.players.find((p) => p.hp && p.team === +active && hypot5(x - p.x, z - p.z) < 3.6 && (p.bot ? p.c > 0.65 : p.input?.use && !p.input?.fire && !p.reload && !p.ready));
+    const user = g.players.find((p) => p.hp && p.team === +active && hypot6(x - p.x, z - p.z) < 3.6 && (p.bot ? p.c > 0.65 : p.input?.use && !p.input?.fire && !p.reload && !p.ready));
     g.operator[i] = user?.id ?? -1;
     if (user) {
       g.progress[i] += dt / (active ? 4 : 3);
@@ -2932,6 +3053,7 @@ function tick(g, dt) {
   if (g.winner !== -1) return;
   g.t += dt;
   planned = looked = 0;
+  brief(g);
   if (g.end > 0) {
     g.end -= dt;
     if (g.end <= 0) {
@@ -2943,6 +3065,7 @@ function tick(g, dt) {
       g.reason = "";
       g.time = timeLimit[g.mode];
       g.bombs = [];
+      g.bullets = [];
       g.smokes = [];
       g.drops = [];
       for (const p of g.players) spawn(p, g);
@@ -2980,6 +3103,7 @@ function tick(g, dt) {
     }
     if (!p.mount && !p.ammo[p.slot] && !p.reload && !p.cool) reload(p);
   }
+  bullets(g, dt);
   for (let i = 0; i < g.players.length; i++) {
     const p = g.players[i];
     if (!p.hp) continue;
@@ -3003,7 +3127,7 @@ function tick(g, dt) {
   grenades(g, dt);
   if (g.drops.length && (g.sweep = (g.sweep || 0) + 1) % 6 === 0) {
     for (const p of g.players) if (p.hp && !p.bot) {
-      const o = g.drops.find((o2) => (o2.w === p.gun || o2.w === p.side) && p.supply[o2.w === p.gun ? 0 : 1] < reserve[o2.w] && hypot5(o2.x - p.x, o2.z - p.z) < 1.2 && abs5(o2.y - p.y) < 1.2);
+      const o = g.drops.find((o2) => (o2.w === p.gun || o2.w === p.side) && p.supply[o2.w === p.gun ? 0 : 1] < reserve[o2.w] && hypot6(o2.x - p.x, o2.z - p.z) < 1.2 && abs5(o2.y - p.y) < 1.2);
       if (o) {
         const i = o.w === p.gun ? 0 : 1;
         p.supply[i] = min6(reserve[o.w], p.supply[i] + o.ammo + round3(o.supply * 0.5));
@@ -3037,7 +3161,7 @@ function tick(g, dt) {
 var fields = "name bot gun k d life x z y yaw pitch c hp protected dead hit hitdir last slot w ammo supply reload cool gren toss motion run aim killer jy vx vz air land step lean leanV grade ride sway impact grace buffer ready breath winded vault lie bash mount heat smoke side loadout".split(" ");
 
 // zdroj/game/wire.js
-var PROTO = 4;
+var PROTO = 5;
 var TAU = Math.PI * 2;
 var { round: round4, max: max7, min: min7 } = Math;
 var int = (v, a, b) => max7(a, min7(b, round4(v) || 0));
