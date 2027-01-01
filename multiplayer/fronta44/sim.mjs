@@ -2049,11 +2049,11 @@ function faces(a, b) {
   return -atan22(to.x - from.x, from.z - to.z);
 }
 var dist = (a, b) => hypot6(a.x - b.x, a.z - b.z);
-function makeSim(mode, diff, name, weapon, size = 5) {
+function makeSim(mode, diff, name, weapon, size = 5, seat = 0) {
   size = [5, 10, 15].includes(size) ? size : 5;
   let g = { size, map: mapId, mode, diff: difficulty(diff), score: [0, 0], time: timeLimit[mode], t: 0, round: 1, end: 0, roundwin: -1, winner: -1, smokes: [], bullets: [], drops: [], flags: flags.map(([x, z]) => ({ x, z, value: 0, team: -1 })), players: [], events: [], bombs: [], serial: 0, station: -1, progress: [0, 0], operator: [-1, -1], reason: "" };
   for (let id = 0; id < size * 2; id++) {
-    const p = { id, team: id % 2, name: id ? bots[id] : name, bot: id !== 0, gun: id ? [0, 4, 0, 5, 7, 1, 6, 0, 2, 7][id % 10] : weapon, k: 0, d: 0, life: 0 };
+    const p = { id, team: id % 2, name: id === seat ? name : bots[id], bot: id !== seat, gun: id !== seat ? [0, 4, 0, 5, 7, 1, 6, 0, 2, 7][id % 10] : weapon, k: 0, d: 0, life: 0 };
     p.loadout = p.gun;
     g.players.push(p);
     spawn(p, g);

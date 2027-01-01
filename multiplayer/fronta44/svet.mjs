@@ -27,10 +27,11 @@ function match(r) {
   for (const h of r.humans.values()) { if (h.sid || h.gone) seat(r, h, h.slot); }
 }
 // Volné místo po botovi. Hráči se rozdělují rovnoměrně do obou týmů.
-function seat(r, h, wanted = -1) {
+// Kdo si vybral stranu, dostane ji, dokud je v ní volno.
+function seat(r, h, wanted = -1, side = -1) {
   const g = r.g, free = g.players.filter(p => p.bot && ![...r.humans.values()].some(o => o !== h && o.slot === p.id));
   const team = [0, 1].map(t => [...r.humans.values()].filter(o => o !== h && o.slot >= 0 && o.slot % 2 === t).length);
-  const p = free.find(q => q.id === wanted) ?? free.filter(q => q.team === (team[0] <= team[1] ? 0 : 1))[0] ?? free[0];
+  const p = free.find(q => q.id === wanted) ?? free.find(q => q.team === side) ?? free.filter(q => q.team === (team[0] <= team[1] ? 0 : 1))[0] ?? free[0];
   if (!p) return false;
   r.S.dropItems(g, p);
   h.slot = p.id; h.ack = 0; h.credit = .3; h.at = performance.now(); h.acked = false; h.pace = r.S.pacer();
@@ -77,14 +78,14 @@ function lead(r) {
   const h = [...r.humans.values()].find(o => o.sid); if (!h) return;
   r.leader = h.uid; to(h.sid, { t: 'leader', yes: true });
 }
-function enter(r, sid, user) {
+function enter(r, sid, user, side) {
   let h = r.humans.get(user.id);
   if (h?.sid && h.sid !== sid) { to(h.sid, { t: 'bye', why: 'Hra je otevřená v jiném okně.' }); people.delete(h.sid); post('leave', h.sid, r.code); h.sid = null; unseat(r, h); }
   if (!h && r.humans.size >= r.size * 2) { const old = [...r.humans.values()].find(o => !o.sid); if (old) r.humans.delete(old.uid); }
   if (!h && r.humans.size >= r.size * 2) return to(sid, { t: 'no', why: 'Místnost je plná.' });
   const fresh = !h; if (!h) { h = { uid: user.id, slot: -1 }; r.humans.set(user.id, h); }
   h.sid = sid; h.name = user.nick; h.gone = 0;
-  if (!seat(r, h, h.slot)) { r.humans.delete(user.id); return to(sid, { t: 'no', why: 'Místnost je plná.' }); }
+  if (!seat(r, h, h.slot, fresh ? pick(side, [0, 1], -1) : -1)) { r.humans.delete(user.id); return to(sid, { t: 'no', why: 'Místnost je plná.' }); }
   people.set(sid, { r, h }); post('join', sid, r.code); lead(r);
   r.empty = 0; to(sid, info(r, h)); crowd(r, fresh && h.name);
 }
@@ -105,13 +106,13 @@ const acts = {
     if (rooms.size >= maxRooms) return to(sid, { t: 'no', why: 'Na serveru už běží nejvyšší počet bitev. Zkus to za chvíli.' });
     let code; do code = Array.from({ length: 5 }, () => CHARS[randomInt(CHARS.length)]).join(''); while (rooms.has(code));
     const r = { code, ...clean(m), humans: new Map(), started: false, leader: user.id, epoch: 0, born: Date.now(), owed: 0, busy: true };
-    rooms.set(code, r); r.S = await core(r.map); r.busy = false; match(r); enter(r, sid, user);
+    rooms.set(code, r); r.S = await core(r.map); r.busy = false; match(r); enter(r, sid, user, m.side);
   },
   join(sid, m, user) {
     const r = rooms.get(String(m.code ?? '').toUpperCase().slice(0, 8)), q = people.get(sid);
     if (!r || r.busy) return to(sid, { t: 'no', gone: true, why: 'Místnost neexistuje nebo už byla uzavřena.' });
     if (q && q.r !== r) exit(sid, true);
-    enter(r, sid, user);
+    enter(r, sid, user, m.side);
   },
   // Prohlížeč dočetl mapu: pošle se úplný stav a hráč začne na startu.
   sync(sid, m, user, r) { const h = r.humans.get(user.id), p = r.g?.players[h?.slot]; if (!p) return; r.full = true; h.at = performance.now(); to(sid, { t: 'st', ...whole(r), time: +r.g.time.toFixed(2), at: Math.round(r.g.t * 1000), p: r.g.players.map(row), drops: r.g.drops.map(o => [o.n, o.w, o.ammo, o.supply, +o.x.toFixed(2), +o.y.toFixed(2), +o.z.toFixed(2), +o.t.toFixed(1)]) }); if (!h.ready) { h.ready = true; if (!r.S.isRound(r.mode) || !r.started) r.S.spawn(p, r.g); } },
