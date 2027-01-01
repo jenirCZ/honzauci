@@ -6,7 +6,9 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { randomBytes, randomInt } from 'node:crypto';
 
 const { maxRooms = 4, graceMs = 90_000, againMs = 30_000, lobbyMs = 20 * 60_000, matchS = 0 } = workerData ?? {};
-const TICK = 1 / 30, REWIND = 450, CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// BURST: kolik sekund povelů smí přijít najednou. Server se na slabém hostingu občas na půl vteřiny zastaví
+// a hráči, kteří mezitím běželi dál, nesmějí o svůj pohyb přijít.
+const TICK = 1 / 30, REWIND = 450, BURST = 1.2, CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rooms = new Map(), people = new Map(), cores = new Map();
 let out = [];
 const post = (...m) => { out.push(m); };
@@ -31,7 +33,7 @@ function seat(r, h, wanted = -1) {
   const p = free.find(q => q.id === wanted) ?? free.filter(q => q.team === (team[0] <= team[1] ? 0 : 1))[0] ?? free[0];
   if (!p) return false;
   r.S.dropItems(g, p);
-  h.slot = p.id; h.ack = 0; h.credit = .3; h.at = performance.now(); h.acked = false;
+  h.slot = p.id; h.ack = 0; h.credit = .3; h.at = performance.now(); h.acked = false; h.pace = r.S.pacer();
   const back = h.score && h.score.epoch === r.epoch;
   Object.assign(p, { bot: !h.sid, name: h.name, remote: !!h.sid, k: back ? h.score.k : 0, d: back ? h.score.d : 0, input: null, silent: 0, seq: 0 });
   if (!r.started || !r.S.isRound(g.mode) || g.t < 1) r.S.spawn(p, g);
@@ -48,9 +50,9 @@ function past(r, q, view) {
   const H = r.hist; let b = null;
   for (let i = H.length - 1; i >= 0; i--) {
     const a = H[i];
-    if (a.t <= view || i === 0) {
+    if (a.w[q.id] <= view || i === 0) {
       const o = q.id * 7, A = a.p, B = b?.p; if (A[o + 6] !== q.life) return q;
-      const k = B && B[o + 6] === q.life ? Math.max(0, Math.min(1, (view - a.t) / (b.t - a.t || 1))) : 0, m = n => (k ? A[o + n] + (B[o + n] - A[o + n]) * k : A[o + n]);
+      const k = B && B[o + 6] === q.life ? Math.max(0, Math.min(1, (view - a.w[q.id]) / (b.w[q.id] - a.w[q.id] || 1))) : 0, m = n => (k ? A[o + n] + (B[o + n] - A[o + n]) * k : A[o + n]);
       return { ...q, x: m(0), y: m(1), z: m(2), yaw: k > .5 ? B[o + 3] : A[o + 3], c: m(4), lean: m(5) };
     }
     b = a;
@@ -129,7 +131,7 @@ async function again(r, m) {
 
 function commands(sid, s) {
   const q = people.get(sid); if (!q || q.r.busy || !q.r.g) return; const { r, h } = q, c = r.S.unpackCommands(s); if (!c) return;
-  const now = performance.now(), p = r.g.players[h.slot]; h.credit = Math.min(.55, h.credit + (now - h.at) / 1000); h.at = now;
+  const now = performance.now(), p = r.g.players[h.slot]; h.credit = Math.min(BURST, h.credit + (now - h.at) / 1000); h.at = now;
   const top = Math.round(r.g.t * 1000); p.view = Math.max(top - REWIND, Math.min(top, c.view)); p.silent = 0;
   for (const u of c.list) {
     if (h.acked && ((u.n - h.ack) << 16) >> 16 <= 0) continue;
@@ -152,6 +154,7 @@ function whole(r) {
   };
 }
 function slow(r) {
+  r.late = false;
   const g = r.g, st = whole(r), m = {};
   for (const k in st) { const s = JSON.stringify(st[k]); if (s !== undefined && r.sent.get(k) !== s) { r.sent.set(k, s); m[k] = st[k]; } }
   const due = r.clock ? r.clock[0] - (g.t - r.clock[1]) : -99;
@@ -161,7 +164,7 @@ function slow(r) {
   for (const k in m) { all(r, { t: 'st', ...m }); break; }
 }
 function frame(r) {
-  const S = r.S, g = r.g, full = r.full || r.ticks % 60 === 0, players = [], kits = [], acks = [];
+  const S = r.S, g = r.g, full = r.full, players = [], kits = [], acks = [];
   const o = S.writer();
   for (const p of g.players) {
     o.i = 0; S.packPlayer(o, p); const old = r.last[p.id];
@@ -170,18 +173,22 @@ function frame(r) {
     if (p.remote) { const s = `${p.ammo},${p.supply},${p.gren},${p.gun}`; if (full || r.kit[p.id] !== s) { r.kit[p.id] = s; kits.push({ id: p.id, p }); } }
   }
   for (const h of r.humans.values()) if (h.sid && h.acked) acks.push({ id: h.slot, n: h.ack }); acks.sort((a, b) => a.id - b.id);
+  // Zásahy se soudí podle přesně těch snímků, které hráči dostali, včetně vlastních hodin každého vojáka (pacer).
+  const t = Math.round(g.t * 1000), h = r.hist.length > 17 ? r.hist.shift() : { w: new Float64Array(g.players.length), p: new Float32Array(g.players.length * 7) };
+  h.w.fill(t); for (const o of r.humans.values()) if (o.sid && o.acked && o.slot >= 0) h.w[o.slot] = o.pace(t, o.ack, Math.min(.3, .05 * pace(r)));
+  for (let i = 0, o = 0; i < g.players.length; i++) { const p = g.players[i], H = h.p; H[o++] = p.x; H[o++] = p.y; H[o++] = p.z; H[o++] = p.yaw; H[o++] = p.c; H[o++] = p.lean || 0; H[o++] = p.life; }
+  r.hist.push(h);
   const events = g.events.filter(e => e[0] > r.seen); if (events.length) r.seen = events.at(-1)[0];
-  r.full = false;
-  post('frame', r.code, S.packFrame({ t: Math.round(g.t * 1000), players, acks, kits, bombs: g.bombs, events }));
+  r.full = r.due = false;
+  post('frame', r.code, S.packFrame({ t, players, acks, kits, bombs: g.bombs, events }));
 }
 function step(r) {
   const g = r.g; r.ticks++;
   if (matchS && g.t > matchS) g.time = Math.min(g.time, .05); // jen pro testy
   if (r.started) r.S.tick(g, TICK);
-  const h = r.hist.length > 17 ? r.hist.shift() : { t: 0, p: new Float32Array(g.players.length * 7) }; h.t = g.t * 1000; r.hist.push(h);
-  for (let i = 0, o = 0; i < g.players.length; i++) { const p = g.players[i], H = h.p; H[o++] = p.x; H[o++] = p.y; H[o++] = p.z; H[o++] = p.yaw; H[o++] = p.c; H[o++] = p.lean || 0; H[o++] = p.life; }
-  const every = pace(r); if (r.ticks % every === 0 && (r.started || r.ticks % 6 === 0)) frame(r);
-  if (r.ticks % 6 === 0) slow(r);
+  const every = pace(r); if (r.ticks % every === 0 && (r.started || r.ticks % 6 === 0)) r.due = true;
+  if (r.ticks % 60 === 0) r.full = true;
+  if (r.ticks % 6 === 0) r.late = true;
   if (g.winner !== -1 && !r.over) {
     r.over = Date.now(); frame(r); slow(r);
     const won = p => (r.mode === 6 ? g.winner === p.id : g.winner === p.team), list = g.players.filter(p => !p.bot).map(p => ({ n: p.name, t: p.team, k: p.k, d: p.d, w: won(p) }));
@@ -204,13 +211,13 @@ function load(now) {
   if (now - since < 2000) return;
   const share = late / (now - since), old = strain; late = 0; since = now;
   if (![...rooms.values()].some(r => r.started && connected(r))) return; // mezi bitvami si stupeň úspory pamatuje
-  if (share > .22 && strain < 2) { strain++; if (calm < 0) patience = Math.min(240, patience * 2); calm = 0; }
-  else if (share < .06 && strain) { if (++calm * 2 >= patience) { strain--; calm = -15; } }
+  if (share > .1 && strain < 2) { strain++; if (calm < 0) patience = Math.min(240, patience * 2); calm = 0; }
+  else if (share < .04 && strain) { if (++calm * 2 >= patience) { strain--; calm = -15; } }
   else calm = calm < 0 ? calm + 1 : 0;
   if (strain !== old) for (const r of rooms.values()) if (r.g) crowd(r);
 }
 function loop() {
-  const now = performance.now(), dt = Math.min(.25, (now - before) / 1000); before = now; let live = false;
+  const now = performance.now(), dt = Math.min(1, (now - before) / 1000); before = now; let live = false;
   late += Math.max(0, now - due - 3); load(now);
   for (const r of [...rooms.values()]) {
     if (r.busy || !r.g) continue;
@@ -219,7 +226,12 @@ function loop() {
       if (r.news && now - r.told > 600) tellCrowd(r);
       if (!connected(r)) continue;
       if (r.started) r.drill = null; else warm(r);
-      live = true; r.owed += dt; let n = 0; while (r.owed >= TICK - .006 && n++ < 4) { r.owed -= TICK; step(r); } if (r.owed > .2) r.owed = 0;
+      live = true; r.owed += dt;
+      // Povely poslané během zaseknutí teprve čekají ve frontě, hráč proto neplatí za odmlčeného.
+      if (dt > .12) for (const h of r.humans.values()) { const p = h.sid && r.g.players[h.slot]; if (p) p.silent = Math.min(p.silent || 0, 0) - dt; }
+      // Po zaseknutí se zmeškané kroky dopočítají hned a hráčům se pošle jen výsledný stav.
+      while (r.owed >= TICK - .006) { r.owed -= TICK; step(r); }
+      if (r.due) frame(r); if (r.late) slow(r);
     } catch (e) { fail(e); close(r, 'Bitvu přerušila chyba na serveru.'); }
   }
   flush();

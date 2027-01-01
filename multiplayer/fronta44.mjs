@@ -28,7 +28,7 @@ export function attachFronta44(io, { secret = '', options = {} } = {}) {
     if (closed) return; if (!worker) start();
     queue.push(m); if (waiting) return; waiting = true;
     // Povely celé třídy se předávají po dávkách, předání vlákna je dražší než samotný povel.
-    setTimeout(() => { waiting = false; const q = queue; queue = []; worker?.postMessage(q); }, m[0] === 'p' ? 6 : 0);
+    setTimeout(() => { waiting = false; const q = queue; queue = []; worker?.postMessage(q); }, m[0] === 'p' ? 10 : 0);
   }
   function receive([kind, a, b], from) {
     if (kind === 'frame') { stats.out++; nsp.to(a).emit('f', b); }

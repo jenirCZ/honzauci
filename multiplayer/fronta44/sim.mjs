@@ -2282,6 +2282,24 @@ function packFrame({ t, players, acks, kits, bombs, events }) {
   return o.text();
 }
 var writer = () => new Out(SIZE);
+function pacer() {
+  let count = 0, last = -1, seen2 = -1, shift = null, when = -1e9;
+  return (top, n, weight) => {
+    if (last >= 0) count += n - last << 16 >> 16;
+    last = n;
+    if (count === seen2) {
+      if (top - when > 300) {
+        when = top;
+        shift = null;
+      }
+      return when;
+    }
+    seen2 = count;
+    const at = count * 1e3 / 60, o = top - at;
+    shift = shift === null || Math.abs(o - shift) > 250 ? o : shift + (o - shift) * weight;
+    return when = Math.max(Math.min(when, top), at + shift);
+  };
+}
 export {
   PROTO,
   SIZE,
@@ -2293,6 +2311,7 @@ export {
   isRound,
   makeSim,
   mapId,
+  pacer,
   packFrame,
   packPlayer,
   primary,
