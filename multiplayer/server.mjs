@@ -15,6 +15,7 @@ import { attachSlova } from './slova.mjs';
 import { attachFyziq } from './fyziq.mjs';
 import { attachHrad } from './hrad.mjs';
 import { attachKabinet } from './kabinet.mjs';
+import { attachCekana } from './cekana.mjs';
 
 const STEP_MS = 1000 / 60;
 const SNAPSHOT_STEP = 3;
@@ -73,6 +74,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
   const hrad = attachHrad(io, { secret: bumSecret });
   // Honzův kabinet: živá hra s třídou, jmenný prostor /kabinet (stejné tajemství, druh tokenu „kbtok“)
   const kabinet = attachKabinet(io, { secret: bumSecret });
+  // Čekaná: společné hony pro myslivce, jmenný prostor /cekana (stejné tajemství, druh tokenu „cktok“)
+  const cekana = attachCekana(io, { secret: bumSecret });
   const rooms = new Map();
   let tick = 0;
   let previous = performance.now();
@@ -247,8 +250,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
     }
   }, STEP_MS);
 
-  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); lode.close(); front.close(); slova.close(); fyziq.close(); hrad.close(); kabinet.close(); });
-  return { http, io, bum, zima, florbal, sachy, lode, front, slova, fyziq, hrad, kabinet, close: () => io.close() };
+  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); lode.close(); front.close(); slova.close(); fyziq.close(); hrad.close(); kabinet.close(); cekana.close(); });
+  return { http, io, bum, zima, florbal, sachy, lode, front, slova, fyziq, hrad, kabinet, cekana, close: () => io.close() };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

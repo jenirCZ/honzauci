@@ -116,3 +116,14 @@ Vesnická strategie. Stav světa drží PHP + MySQL na Webzdarma, `hrad.mjs` jen
 - Nejvýš 150 hráčů ve hře. Bez učitele se automatický průběh po 15 s pozastaví, po 20 minutách se hra zruší.
 - Pravidla bodování a porovnání odpovědí jsou stejná jako v `live.php`, měň je na obou místech současně.
 - Test: `test/kabinet.test.mjs`.
+
+## Čekaná (`/cekana`)
+
+Společné hony pro aplikaci Čekaná (devět mysliveckých her, web `HTML-aplikace/Cekana`). Kód je v `cekana.mjs`, pravidla a body ve složce `cekana/`. Ta je kopií složky `core/` z webu, po změně pravidel ji zkopíruj znovu. Ostatní jmenné prostory se nemění.
+
+- Přihlášení: `api.php?a=token` vydá token druhu `cktok` na 10 minut (jen přezdívka, bez účtu), tajemství `BUM_SECRET`.
+- Hra vzniká ze semínka. Telefon hned ukazuje vlastní tahy a posílá jen vstupy, server si stejnou hru přehraje, ověří ji a spočítá body.
+- Vstup: `m` (`zaloz`, `vstup`, `hra`, `start`, `in`, `zver`, `odejdi`), `solo`, `soloin`, `solokonec`, `hony`, `cas`. Výstup: `v` (místnost při změně), `s` (jen změněné body), `tah` (liška a husy), `uloz` (podepsaný výsledek druhu `ckres`, ukládá ho PHP).
+- Číslo honu 1000–8999, nejvýš 30 střelců. Čísla od 9000 patří záložnímu spojení přes PHP.
+- Výpadek: po návratu se střelec do 90 s vrátí do rozehrané leče a doposílá chybějící tahy.
+- Testy: `test/cekana.test.mjs`, `test/cekana-jadro.test.mjs`.
