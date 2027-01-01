@@ -1,113 +1,49 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HRY } from '../cekana/hry.js';
-import { poloha, zpozdeni } from '../cekana/holub.js';
-import { terc, LET } from '../cekana/kanec.js';
-import { hotovo } from '../cekana/barvar.js';
-import { vyska, TIK } from '../cekana/vabnicka.js';
-import { OTAZKY } from '../cekana/otazky.js';
-import { smi, ZVER } from '../cekana/zver-data.js';
-import { nejlepsi } from '../cekana/husy.js';
+import { HRY, PORADI } from '../cekana/hry.js';
+import { ZBR, UH, TIK, sprcha } from '../cekana/strelba.js';
+import { predsad, zly } from '../cekana/mireni.js';
+import { KMENY } from '../cekana/lov.js';
 import { Hon } from '../cekana/hon.js';
-import { rng } from '../cekana/rng.js';
+import { hraj } from './cekana-boti.mjs';
 
-test('holub: 18 terčů, zůstávají ve světě a dají se trefit', () => {
-  for (let seed = 1; seed < 200; seed++) {
-    const s = HRY.holub.create(seed); let n = 0;
-    for (const v of s.v) v.c.forEach((c, k) => {
-      const t = c.t + c.d * (k ? 0.62 : 0.36), p0 = poloha(c, t), p = poloha(c, t + zpozdeni(p0.f)); n++;
-      assert.ok(p.x > 0 && p.x < 1000 && p.y > 150 && p.y < 1150, `seed ${seed} ${JSON.stringify(p)}`);
-    });
-    assert.equal(n, 18);
-  }
-  const s = HRY.holub.create(7), v = s.v[0].c[0], t = v.t + 800, p = poloha(v, t + zpozdeni(poloha(v, t).f));
-  assert.equal(HRY.holub.input(s, [t, p.x, p.y]).hits.length, 1);
-  assert.equal(HRY.holub.input(s, [t - 50, p.x, p.y]), null, 'čas nesmí couvat');
-});
-test('kanec: přesná rána je desítka, druhá na stejný přeběh neplatí', () => {
-  const s = HRY.kanec.create(3);
-  for (const b of s.b) {
-    const t = b.t + b.d / 2, p = terc(b, t + LET);
-    assert.equal(HRY.kanec.input(s, [t, p.x, p.y]).k, 10);
-    assert.equal(HRY.kanec.input(s, [t + 5, p.x, p.y]), null);
-  }
-  assert.equal(HRY.kanec.score(s), 100); assert.ok(s.end < 60000);
-});
-test('posed: doby lovu a noční pravidlo', () => {
-  assert.ok(smi('srnec', 501, false).ok); assert.ok(!smi('srnec', 430, false).ok); assert.ok(!smi('srnec', 801, true).ok);
-  assert.ok(smi('kanec', 320, true).ok); assert.ok(smi('liska', 115, true).ok); assert.ok(!smi('liska', 401, true).ok);
-  assert.ok(smi('jelen', 131, false).ok); assert.ok(!smi('jelen', 201, false).ok); assert.ok(!smi('vlk', 801, false).ok);
-  for (const z of Object.values(ZVER)) assert.ok(z.doba || z.proc);
-});
-for (const id of ['posed', 'stopa', 'zkouska']) test(id + ': správné odpovědi projdou celou hrou, propadlé okno hru posune', () => {
-  for (let seed = 1; seed < 60; seed++) {
-    const G = HRY[id], s = G.create(seed); let t = 0;
-    while (s.i < s.u.length) { t = s.at + 400; const e = G.input(s, [t, s.i, s.u[s.i].ok]); assert.ok(e && e.ok); }
-    assert.ok(G.done(s, t + 9000)); assert.equal(s.ok, s.u.length);
-    const z = G.create(seed); assert.ok(G.done(z, 1e7)); assert.ok(G.limit >= z.at, `${id} limit ${G.limit} < ${z.at}`);
-    for (const u of s.u) assert.ok(u.ok >= 0);
-  }
-});
-test('barvar: každé zadání má řešení a chybná cesta neprojde', () => {
-  for (let seed = 1; seed < 80; seed++) {
-    const s = HRY.barvar.create(seed);
-    s.p.forEach((p, k) => {
-      assert.ok(hotovo(p, p.res)); assert.ok(!hotovo(p, [...p.res].reverse()));
-      assert.ok(HRY.barvar.input(s, [k * 5000 + 9000, k, p.res.map(i => i.toString(36)).join()]));
-    });
-    assert.ok(HRY.barvar.done(s, 1));
-  }
-});
-test('parohy: stejné tahy dají stejnou mřížku', () => {
-  const a = HRY.parohy.create(5), b = HRY.parohy.create(5), r = rng(1);
-  for (let i = 0; i < 400; i++) { const m = [i * 100, Math.floor(r() * 4)]; HRY.parohy.input(a, m); HRY.parohy.input(b, m); }
-  assert.deepEqual(a.g, b.g); assert.ok(a.s > 0);
-});
-test('vabnicka: přesný hlas má 1000 bodů, ticho nula, stálý tón málo', () => {
-  for (let seed = 1; seed < 20; seed++) {
-    const G = HRY.vabnicka;
-    const hraj = f => {
-      const s = G.create(seed);
-      for (let k = 0; k < s.kr.konec; k += 5) G.input(s, [k * TIK + 500, k, ...[0, 1, 2, 3, 4].map(i => f(s, k + i))]);
-      return G.score(s);
-    };
-    assert.equal(hraj((s, k) => Math.round(vyska(s.kr, k))), 1000); assert.equal(hraj(() => -1), 0);
-    const staly = hraj(() => 50); assert.ok(staly < 400, String(staly));
-    const s = G.create(seed); assert.ok(s.kr.konec * TIK < G.limit, String(s.kr.konec));
-  }
-});
-test('otazky: čtyři různé odpovědi, žádná otázka dvakrát', () => {
-  const v = new Set();
-  for (const q of OTAZKY) {
-    assert.ok(q.length >= 6, q[1]); assert.equal(new Set(q.slice(2, 6)).size, 4, q[1]);
-    const k = q[1] + (q[6] || ''); assert.ok(!v.has(k), k); v.add(k);
-  }
-});
-test('hon: leč pro tři, výřad a body; liška a husy pro dva', () => {
-  const h = new Hon('1234'); let now = 1000;
-  for (const u of ['a', 'b', 'c']) h.prijd(u, u, now);
-  assert.equal(h.host, 'a'); assert.equal(h.msg('b', { t: 'start' }, now), null);
-  h.msg('a', { t: 'hra', id: 'zkouska' }, now); assert.equal(h.msg('a', { t: 'start' }, now), 'v');
-  const s = HRY.zkouska.create(h.seed);
-  while (s.i < 10) {
-    const i = [s.at + 1000, s.i, s.u[s.i].ok]; assert.ok(HRY.zkouska.input(s, i));
-    now = h.at + i[0]; h.msg('a', { t: 'in', a: [i] }, now); if (i[1] < 5) h.msg('b', { t: 'in', a: [i] }, now);
-  }
-  assert.equal(h.msg('c', { t: 'in', a: [[1e9, 0, 0]] }, now), null, 'budoucí čas neprojde');
-  assert.ok(!h.maKonec(now)); now += 400000; assert.equal(h.msg(null, { t: 'uzavri' }, now), 'v');
-  assert.deepEqual(h.vysledky.map(x => [x.uid, x.misto, x.b]), [['a', 1, 5], ['b', 2, 3], ['c', 3, 0]]);
-  h.msg('a', { t: 'hra', id: 'husy' }, now); h.msg('a', { t: 'start' }, now);
-  const kdo = {}; for (const [u, r] of Object.entries(h.role)) kdo[r] = u;
-  for (let k = 0; k < 90 && !h.maKonec(now); k++) {
-    now += 5000; const r = h.spol.l ? 2 : 1, c = nejlepsi(h.spol.b, h.spol.l, 1), i = { t: 'in', a: [[now - h.at, r, ...c]] };
-    assert.equal(h.msg(kdo[3 - r], i, now), null, 'cizí tah neprojde'); assert.ok(h.msg(kdo[r], i, now)?.tah);
-  }
-  assert.ok(h.maKonec(now)); h.msg(null, { t: 'uzavri' }, now); assert.equal(h.vysledky[0].b, 5);
-});
+const konec = G => Math.ceil(G.limit / TIK) * TIK, bez = s => { const o = { ...s }; delete o.r; delete o.ev; return JSON.stringify(o); };
+/** počká, až podmínka najde cíl, a vrátí ho */
+const pockej = (G, s, f) => { while (!G.done(s)) { G.krok(s); const c = s.c.find(f); if (c) return c; } return null; };
+const pal = (G, s, q) => G.input(s, [s.n * TIK, 's', Math.round(q.a * UH), Math.round(q.b * UH)]);
+const dolet = (G, s) => { for (let i = 0; i < 40 && s.k.length; i++) G.krok(s); };
 
-test('kdo odejde z rozehrané lišky a hus, prohraje a ve výřadu mu zůstane jméno', () => {
-  const h = new Hon('1234'); h.prijd('a', 'Anča', 0); h.prijd('b', 'Béďa', 0); h.msg('a', { t: 'hra', id: 'husy' }, 1); h.msg('a', { t: 'start' }, 2);
-  assert.equal(h.stav, 'hra'); h.odejdi('b', 9000); if (h.maKonec(9001)) h.uzavri(9001);
-  assert.equal(h.stav, 'vyrad'); const p = h.pohled(9002);
-  assert.deepEqual(p.v.map(x => [x.nick, x.misto]), [['Anča', 1], ['Béďa', 2]]); assert.equal(p.lidi.length, 1);
+test('devět disciplín, každá skončí v limitu a bez ran má nulu', () => {
+  assert.equal(PORADI.length, 9);
+  for (const id of PORADI) for (let seed = 1; seed < 12; seed++) { const G = HRY[id], s = G.create(seed); let n = 0; while (!G.done(s)) { G.krok(s); n++; assert.ok(s.c.length < 30, id); for (const c of s.c) assert.ok(Number.isFinite(c.x + c.y + c.z), id); } assert.equal(n * TIK, konec(G), id); assert.equal(G.score(s), 0, id); assert.ok(s.id > 12 || id === 'plechy', `${id}: málo cílů ${s.id}`); if (G.terce) assert.ok(s.zn.length === s.celk && s.zn.every(z => z === 2), `${id}: značky ${s.zn.length}/${s.celk}`); }
 });
+for (const id of ['kachny', 'trap', 'bezici', 'bazanti', 'nahanka', 'skeet', 'noc', 'plechy', 'stovka']) test(id + ': server přehraje rány a dojde ke stejnému výsledku', () => {
+  const G = HRY[id];
+  for (let k = 1; k < 9; k++) { const h = hraj(id, k * 53, k / 9), a = G.create(k * 53); assert.ok(h.vst.length > 10, id); for (const i of h.vst) assert.ok(G.input(a, JSON.parse(JSON.stringify(i))), `${id} vstup ${i}`); G.input(a, [konec(G)]); assert.ok(G.done(a)); assert.equal(bez(a), bez(h.s)); assert.equal(G.score(a), h.body); assert.ok(a.hit > 0); }
+});
+test('zkušený střelec má víc než začátečník', () => { for (const id of PORADI) { const p = um => { let b = 0; for (let i = 1; i < 30; i++) b += hraj(id, i * 7, um).body; return b; }; assert.ok(p(1) > p(.1) * 1.08, `${id}: ${p(1)} ${p(.1)}`); } });
+test('chybné vstupy neprojdou', () => {
+  const G = HRY.trap, s = G.create(4); G.advance(s, 3200); const t = s.n * TIK;
+  for (const i of [[t - TIK, 's', 0, 0], [t + 1, 's', 0, 0], [t, 's', .5, 0], [t, 's', 99999, 0], [t, 's', 0, NaN], [t, 's'], [t, 'q'], [t, 's', 0, 0, 0], ['0', 's', 0, 0], [G.limit + TIK], [NaN], []]) assert.equal(G.input(s, i), null, JSON.stringify(i));
+  assert.ok(G.input(s, [t, 's', 0, 900])); assert.equal(G.input(s, [t, 's', 0, 900]), null, 'hned druhá rána nejde'); assert.ok(G.input(s, [t + 20 * TIK, 's', 0, 900])); assert.equal(G.input(s, [t + 60 * TIK, 's', 0, 900]), null, 'prázdná zbraň nestřílí'); assert.equal(s.ran, 2);
+});
+test('broky trefí jen v kruhu, kulka klesá a rána se počítá jednou', () => {
+  const G = HRY.trap, s = G.create(9), c = pockej(G, s, c => c.t > 30), q = predsad('trap', s, c), kr = Math.atan(sprcha(q.p) / q.p);
+  const v = structuredClone({ ...s, r: null }); v.r = s.r; assert.ok(pal(G, v, { a: q.a + kr * 1.6, b: q.b })); dolet(G, v); assert.equal(v.hit, 0, 'mimo kruh');
+  assert.ok(pal(G, s, q)); dolet(G, s); assert.equal(s.hit, 1); assert.ok(s.b >= 10 && s.b <= 13); assert.equal(s.zn[c.zn], 1);
+  const K = HRY.stovka, t = K.create(3), d = pockej(K, t, c => c.ot >= 1); t.vitr = 0; pal(K, t, predsad('stovka', t, d)); const ev = []; for (let i = 0; i < 30; i++) { K.krok(t); ev.push(...t.ev.splice(0)); } const z = ev.find(e => e.k === 'zasah'); assert.equal(z.kruh, 10); assert.equal(t.hit, 1);
+});
+test('hájená zvěř bere body a ruší řadu', () => {
+  for (const [id, f] of [['kachny', 25], ['bazanti', 15], ['nahanka', 30], ['noc', 30]]) { let n = 0; for (let seed = 1; seed < 30 && n < 5; seed++) { const G = HRY[id], s = G.create(seed), c = pockej(G, s, c => zly(c) && Math.abs(c.x) < 6 && c.z > 3); if (!c || s.nab) continue; s.b = 100; s.rada = 7; pal(G, s, predsad(id, s, c)); const ev = []; for (let i = 0; i < 20; i++) { G.krok(s); ev.push(...s.ev.splice(0)); } const t = ev.find(e => e.k === 'trest'); if (!t) continue; n++; assert.equal(t.b, f, id); assert.ok(t.proc.length > 4); assert.ok(s.b <= 100 - f + 60); } assert.ok(n >= 3, `${id}: jen ${n}`); }
+});
+test('kmen kulku zastaví', () => {
+  const G = HRY.nahanka, s = G.create(1); let c = null; while (!c && !G.done(s)) { G.krok(s); c = s.c.find(c => KMENY.some(([x, z, r]) => z < c.z - .5 && !c.utok && Math.abs((c.x + .3 * c.sm) * z / c.z - x) < r * .3)); } const b = s.b; assert.ok(c); pal(G, s, predsad('nahanka', s, c)); const ev = []; for (let i = 0; i < 12; i++) { G.krok(s); ev.push(...s.ev.splice(0)); } assert.ok(ev.some(e => e.k === 'kmen')); assert.equal(s.b, b);
+});
+test('zhasnutý displej zastaví svět', () => { const G = HRY.nahanka, s = G.create(5); G.advance(s, 9600); assert.ok(G.input(s, [9600, 'z', 1])); const p = s.c.map(c => c.x).join(); G.advance(s, 20000); assert.equal(s.c.map(c => c.x).join(), p); assert.equal(G.input(s, [20000, 's', 0, 0]), null); assert.ok(G.input(s, [20000, 'z', 0])); G.advance(s, 21600); assert.notEqual(s.c.map(c => c.x).join(), p); });
+test('hon: body za umístění, remíza, odchod a návrat', () => {
+  const h = new Hon('1234'); for (const u of ['a', 'b', 'c']) h.prijd(u, u, 0); assert.ok(h.msg('a', { t: 'start' }, 1000) === 'v'); assert.equal(h.msg('b', { t: 'start' }, 1000), null);
+  const G = HRY[h.hra], t0 = h.at, v = hraj(h.hra, h.seed, .9); h.msg('a', { t: 'in', a: v.vst.slice(0, 60) }, t0 + G.limit); h.msg('b', { t: 'in', a: v.vst.slice(0, 20) }, t0 + G.limit); assert.equal(h.msg('c', { t: 'in', a: [[8000, 's', 0, 0]] }, t0 + 3000), null, 'střílet dopředu nejde');
+  assert.equal(h.maKonec(t0 + G.limit), false); assert.ok(h.maKonec(t0 + G.limit + 3001)); h.msg(null, { t: 'uzavri' }, t0 + G.limit + 3001); assert.equal(h.stav, 'vyrad'); assert.deepEqual(h.vysledky.map(x => [x.uid, x.misto, x.b]), [['a', 1, 5], ['b', 2, 3], ['c', 3, 0]]); assert.ok(h.vysledky[0].zas > 0);
+  h.odejdi('a', 0); assert.equal(h.host, 'b'); for (let i = 0; i < 28; i++) assert.ok(h.prijd('x' + i, 'x', 0)); assert.equal(h.prijd('moc', 'x', 0), false);
+});
+test('zbraně mají smysluplné hodnoty', () => { for (const Z of Object.values(ZBR)) assert.ok(Z.n > 0 && Z.nab > Z.cyk && Z.v > 300); });

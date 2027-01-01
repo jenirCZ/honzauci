@@ -116,18 +116,6 @@ Vesnická strategie. Stav světa drží PHP + MySQL na Webzdarma, `hrad.mjs` jen
 - Nejvýš 150 hráčů ve hře. Bez učitele se automatický průběh po 15 s pozastaví, po 20 minutách se hra zruší.
 - Pravidla bodování a porovnání odpovědí jsou stejná jako v `live.php`, měň je na obou místech současně.
 - Test: `test/kabinet.test.mjs`.
-
-## Čekaná (`/cekana`)
-
-Společné hony pro aplikaci Čekaná (devět mysliveckých her, web `HTML-aplikace/Cekana`). Kód je v `cekana.mjs`, pravidla a body ve složce `cekana/`. Ta je kopií složky `core/` z webu, po změně pravidel ji zkopíruj znovu. Ostatní jmenné prostory se nemění.
-
-- Přihlášení: `api.php?a=token` vydá token druhu `cktok` na 10 minut (jen přezdívka, bez účtu), tajemství `BUM_SECRET`.
-- Hra vzniká ze semínka. Telefon hned ukazuje vlastní tahy a posílá jen vstupy, server si stejnou hru přehraje, ověří ji a spočítá body.
-- Vstup: `m` (`zaloz`, `vstup`, `hra`, `start`, `in`, `zver`, `odejdi`), `solo`, `soloin`, `solokonec`, `hony`, `cas`. Výstup: `v` (místnost při změně), `s` (jen změněné body), `tah` (liška a husy), `uloz` (podepsaný výsledek druhu `ckres`, ukládá ho PHP).
-- Číslo honu 1000–8999, nejvýš 30 střelců. Čísla od 9000 patří záložnímu spojení přes PHP.
-- Výpadek: po návratu se střelec do 90 s vrátí do rozehrané leče a doposílá chybějící tahy.
-- Testy: `test/cekana.test.mjs`, `test/cekana-jadro.test.mjs`.
-
 ## Fronta 44 (`/fronta44`)
 
 Online bitvy až pro 30 hráčů pro `https://honzauci.cz/HTML-aplikace/Fronta44/`. Ostatní jmenné prostory se nemění.
@@ -138,3 +126,14 @@ Online bitvy až pro 30 hráčů pro `https://honzauci.cz/HTML-aplikace/Fronta44
 - Klient posílá povely, server z nich počítá pohyb, střelbu, skóre i boty. Zásah se ověřuje podle toho, co střelec viděl, nejvýš 450 ms zpětně.
 - Posílají se jen změny, 30× za vteřinu, nad 10 hráčů 15×. Když server nestíhá, sám na čas zpomalí rozesílání.
 - Test: `test/fronta44.test.mjs`.
+
+## Čekaná (`/cekana`)
+
+Společné hony pro aplikaci Čekaná (devět střeleckých disciplín ve 3D, web `HTML-aplikace/Cekana`). Kód je v `cekana.mjs`, pravidla a body ve složce `cekana/`. Ta je kopií složky `core/` z webu, po změně pravidel ji zkopíruj znovu. Ostatní jmenné prostory se nemění.
+
+- Přihlášení: `api.php?a=token` vydá token druhu `cktok` na 10 minut (jen přezdívka, bez účtu), tajemství `BUM_SECRET`. Klient posílá i `ver`, starší verze aplikace dostane výzvu k novému otevření.
+- Svět vzniká ze semínka a běží po krocích 16 ms. Telefon ho počítá hned a posílá jen rány, nabití a občasné „hraju dál“, server stejný svět přehraje, zásahy ověří a spočítá body.
+- Vstup: `m` (`zaloz`, `vstup`, `hra`, `start`, `in`, `zver`, `odejdi`), `solo`, `soloin`, `solokonec`, `hony`, `cas`. Výstup: `v` (místnost při změně), `s` (jen změněné body), `mam` (záznam ran po návratu), `uloz` (podepsaný výsledek druhu `ckres`, ukládá ho PHP).
+- Číslo honu 1000–8999, nejvýš 30 střelců. Čísla od 9000 patří záložnímu spojení přes PHP.
+- Výpadek: kdo ztratí signál, vrátí se do 25 s do rozehrané leče a doposílá chybějící rány.
+- Testy: `test/cekana.test.mjs`, `test/cekana-jadro.test.mjs`, zkušební střelci `test/cekana-boti.mjs`.
