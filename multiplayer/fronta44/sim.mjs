@@ -4,12 +4,13 @@
 var { sin, cos, min, max } = Math;
 var reach = (p) => 0.385 - 0.066 * (p.c || 0);
 var leanDrop = (p) => 0.087 * (p.lean || 0) ** 2;
+var stride = (v) => 0.46 + 0.235 * min(6.5, v);
 var landing = (p) => (p.impact || 0) * sin(Math.PI * (p.land || 0));
 function offset(p, fraction = 1) {
   const d = (p.lean || 0) * reach(p) * fraction;
   return d ? { x: p.x + d * cos(p.yaw), z: p.z - d * sin(p.yaw) } : { x: p.x, z: p.z };
 }
-var eye = (p) => p.y + 1.6 - 0.55 * (p.c || 0) - leanDrop(p) - 0.085 * landing(p) + (p.ride || 0);
+var eye = (p) => p.y + 1.6 - 0.55 * (p.c || 0) - leanDrop(p) - 0.13 * landing(p) + (p.ride || 0);
 function sight(p) {
   const point = offset(p);
   const gait = p.air ? 0 : (p.motion || 0) * (1 - 0.65 * (p.aim || 0));
@@ -18,14 +19,14 @@ function sight(p) {
 }
 function target(p, h = 1.28) {
   const a = offset(p, min(1, max(0, (h - 0.8) / 0.76)));
-  a.y = p.y + h - 0.55 * (p.c || 0) - leanDrop(p) - 0.075 * landing(p);
+  a.y = p.y + h - 0.55 * (p.c || 0) - leanDrop(p) - 0.11 * landing(p);
   return a;
 }
 function intersection(p, o, dx, dy, dz) {
   const den = dx * dx + dz * dz;
   if (den < 1e-8) return null;
   let x = p.x - o.x, z = p.z - o.z, t = (dx * x + dz * z) / den;
-  const heightOffset = o.y - p.y + 0.55 * p.c + leanDrop(p) + 0.075 * landing(p);
+  const heightOffset = o.y - p.y + 0.55 * p.c + leanDrop(p) + 0.11 * landing(p);
   if (p.lean) {
     const turnX = cos(p.yaw) * p.lean * reach(p), turnZ = -sin(p.yaw) * p.lean * reach(p);
     for (let i = 0; i < 2; i++) {
@@ -220,7 +221,7 @@ function omaha() {
   const flags2 = [[-53, 10], [0, 8], [50, 10]], radios2 = [[-30, -34], [34, -38]], sites2 = [[-36, -54], [34, -60]], bases2 = [[18, 90], [-12, -118]];
   const pits2 = [];
   const keep = (x, z) => awayFrom([...flags2, ...radios2, ...sites2, ...bases2], 8)(x, z) && outside(houses2, 5)(x, z);
-  for (const [x, z] of scatter(r, 58, [-132, 70, 132, 128], keep, 7)) pits2.push([x, z, 2.6 + r() * 3.2, 0.9 + r() * 0.85]);
+  for (const [x, z] of scatter(r, 58, [-132, 70, 132, 128], keep, 7)) pits2.push([x, z, 2.6 + r() * 3.2, min3(0.9 + r() * 0.85, max3(0.1, height(x, z) + 0.85))]);
   for (const [x, z] of scatter(r, 44, [-130, -140, 130, 40], (x2, z2) => keep(x2, z2) && road(x2, z2) < -1, 11)) pits2.push([x, z, 2.8 + r() * 3.6, 0.9 + r() * 0.8]);
   const trenches = [
     [1.15, 1.5, [-122, 18], [-112, 11], [-101, 15], [-92, 10], [-80, 12], [-70, 7]],
@@ -1035,7 +1036,7 @@ function selectMap(value) {
 selectMap(0);
 
 // zdroj/game/movement.js
-var { abs: abs3, min: min4, max: max4, cos: cos3, sin: sin4, hypot: hypot2, exp: exp2, PI: PI2 } = Math;
+var { abs: abs3, min: min4, max: max4, cos: cos3, sin: sin4, hypot: hypot2, exp: exp2, sqrt, PI: PI2 } = Math;
 var radius = 0.32;
 var approach = (a, b, k, dt) => a + (b - a) * (1 - exp2(-k * dt));
 var overlaps = (b, x, z, r) => (x - clamp(x, b.l, b.r)) ** 2 + (z - clamp(z, b.n, b.s)) ** 2 < r * r;
@@ -1077,6 +1078,11 @@ function incline(p, wanted, dt) {
   if (!goal && abs3(p.lean) < 1e-3) p.lean = p.leanV = 0;
   constrainLean(p);
 }
+function lowRoof(p, from, to) {
+  const tall = 1.795 - 0.55 * p.c;
+  for (const b of local(p.x, p.z)) if (b.b >= from + tall - 1e-6 && b.b < to + tall && overlaps(b, p.x, p.z, radius - 3e-3)) return true;
+  return false;
+}
 function floorAt(p, previous) {
   let floor2 = ground(p.x, p.z);
   for (const b of local(p.x, p.z)) {
@@ -1091,53 +1097,101 @@ function ceiling(p) {
   return limit;
 }
 function crouch(p, amount, dt) {
-  const wanted = approach(p.c, amount, amount ? 14 : 10, dt);
+  const wanted = approach(p.c, amount, amount ? 10 : 7.5, dt);
   p.c = wanted < p.c ? clamp(max4(wanted, (p.y + 1.795 - ceiling(p)) / 0.55)) : wanted;
   if (p.c < 5e-4) p.c = 0;
 }
+var GRIP = 12;
+var GRAVITY = 9.81;
+var CLIMB = 1.6;
+var heavy = (p) => p.w === 6 ? 0.78 : 1;
 function drive(p, x, z, dt) {
   const oldX = p.x, oldZ = p.z, oldY = p.y, initialVx = p.vx, initialVz = p.vz;
   const speed = hypot2(x, z), wasAir = p.air;
-  if (speed > 0.05 && !p.air) {
-    const a = x * 0.42 / speed, b = z * 0.42 / speed;
-    const grade = (ground(p.x + a, p.z + b) - ground(p.x - a, p.z - b)) / 0.84;
-    p.grade = approach(p.grade || 0, clamp(grade, -0.6, 1), 10, dt);
-    const scale = clamp(1 - p.grade * (p.grade > 0 ? 0.59 : 0.17), 0.47, 1.095);
+  p.vault = max4(0, (p.vault || 0) - dt);
+  if (p.vault) {
+    x = -sin4(p.yaw) * 2;
+    z = -cos3(p.yaw) * 2;
+  } else if (!p.air) {
+    if (speed > 0.05) {
+      const a = x * 0.42 / speed, b = z * 0.42 / speed;
+      const grade = (ground(p.x + a, p.z + b) - ground(p.x - a, p.z - b)) / 0.84;
+      p.grade = approach(p.grade || 0, clamp(grade, -0.6, 1), 10, dt);
+    } else p.grade = approach(p.grade || 0, 0, 9, dt);
+    let scale = clamp(1 - p.grade * (p.grade > 0 ? 0.78 : 0.15), 0.4, 1.07);
+    if (water !== void 0 && p.y < water) scale /= 1 + 1.1 * min4(1.2, water - p.y);
+    scale *= 1 - 0.55 * (p.land || 0) * (p.impact || 0);
     x *= scale;
     z *= scale;
   } else p.grade = approach(p.grade || 0, 0, 9, dt);
   const ax = x - p.vx, az = z - p.vz, dv = hypot2(ax, az);
   const slowing = p.vx * ax + p.vz * az < 0;
-  const acceleration = p.air ? speed > 0 ? 3.1 : 0.34 : speed < 0.05 ? 24 : slowing ? 24.5 : 17.5;
-  const gain = min4(1, acceleration * dt / (dv || 1), p.air ? 1 : dt * (slowing ? 24 : 16));
+  let limit, rate;
+  if (p.air) {
+    limit = p.vault ? 14 : 1;
+    rate = p.vault ? 14 : speed > 0.05 ? 4 : 0;
+  } else if (speed < 0.05 || slowing) {
+    limit = GRIP;
+    rate = 14;
+  } else {
+    limit = 10 * heavy(p);
+    rate = (8 - 5 * (p.run || 0)) * heavy(p);
+  }
+  const gain = dv ? min4(1, min4(limit / dv, rate) * dt) : 0;
   p.vx += ax * gain;
   p.vz += az * gain;
-  if (dv < 0.04 && !p.air) {
+  if (dv < 0.03 && !p.air) {
     p.vx = x;
     p.vz = z;
   }
-  if (speed === 0 && !p.air && hypot2(p.vx, p.vz) < 0.14) p.vx = p.vz = 0;
+  if (speed === 0 && !p.air && hypot2(p.vx, p.vz) < 0.1) p.vx = p.vz = 0;
   move(p, p.vx * dt, p.vz * dt);
-  const floor2 = floorAt(p, oldY);
-  p.land = max4(0, p.land - dt * 4.65);
+  const before = ground(oldX, oldZ), after = ground(p.x, p.z), reached = oldY + CLIMB * dt;
+  if (after > reached && after > before) {
+    const f = clamp((reached - before) / (after - before));
+    p.x = oldX + (p.x - oldX) * f;
+    p.z = oldZ + (p.z - oldZ) * f;
+    p.vx = (p.x - oldX) / dt;
+    p.vz = (p.z - oldZ) / dt;
+  }
+  let floor2 = floorAt(p, oldY);
+  if (floor2 > oldY && lowRoof(p, oldY, floor2)) {
+    const X = p.x, Z = p.z;
+    p.x = oldX;
+    floor2 = floorAt(p, oldY);
+    if (lowRoof(p, oldY, floor2)) {
+      p.x = X;
+      p.z = oldZ;
+      floor2 = floorAt(p, oldY);
+      if (lowRoof(p, oldY, floor2)) {
+        p.x = oldX;
+        floor2 = floorAt(p, oldY);
+        p.vx = 0;
+      }
+      p.vz = 0;
+    } else p.vx = 0;
+  }
+  p.land = max4(0, p.land - dt * (3.7 - 1.5 * (p.impact || 0)));
   if (p.air || p.jy > 0 || oldY - floor2 > 0.23) {
     if (!p.air) p.grace = 0.085;
     p.air = true;
-    p.y += p.jy * dt - 4.905 * dt * dt;
-    p.jy -= 9.81 * dt;
+    p.y += p.jy * dt - GRAVITY / 2 * dt * dt;
+    p.jy -= GRAVITY * dt;
     if (p.jy > 0) {
-      const limit = ceiling(p) - 1.795 + 0.55 * p.c;
-      if (p.y > limit) {
-        p.y = limit;
+      const limit2 = ceiling(p) - 1.795 + 0.55 * p.c;
+      if (p.y > limit2) {
+        p.y = limit2;
         p.jy = 0;
       }
     }
     if (p.y <= floor2) {
-      p.impact = clamp((-p.jy - 1.6) / 3.2);
+      p.fell = -p.jy;
+      p.impact = clamp((p.fell - 1.2) / 4.6);
       p.land = p.impact ? 1 : 0;
       p.y = floor2;
       p.jy = 0;
       p.air = false;
+      p.vault = 0;
     }
   } else {
     p.y = floor2;
@@ -1145,32 +1199,56 @@ function drive(p, x, z, dt) {
     p.air = false;
   }
   const travel = hypot2(p.x - oldX, p.z - oldZ), realSpeed = travel / max4(dt, 1e-5);
-  p.motion = clamp(realSpeed / 4.2);
+  p.motion = clamp(realSpeed / 3.8);
   if (!p.air) {
-    p.step += travel / (0.57 + min4(6, realSpeed) * 0.1) * PI2;
+    p.step += travel / stride(realSpeed) * PI2;
     p.grace = 0;
   }
   const rise = wasAir || p.air ? 0 : p.y - oldY;
-  p.ride = clamp(((p.ride || 0) - rise) * exp2(-17 * dt), -0.085, 0.073);
+  p.ride = clamp(((p.ride || 0) - rise) * exp2(-13 * dt), -0.12, 0.1);
   if (abs3(p.ride) < 2e-4) p.ride = 0;
   const side = (p.vx - initialVx) * cos3(p.yaw) - (p.vz - initialVz) * sin4(p.yaw);
-  p.sway = approach(p.sway || 0, clamp(side / (dt * 20 || 1), -1, 1), 12, dt);
+  p.sway = approach(p.sway || 0, clamp(side / (dt * 11 || 1), -1, 1), 9, dt);
+  breathe(p, realSpeed, dt);
+}
+function breathe(p, speed, dt) {
+  let breath = p.breath ?? 1;
+  if (speed > 4.5 && !p.air) breath -= dt * 0.1 * (1 + 1.6 * max4(0, p.grade || 0)) / heavy(p);
+  else breath += dt * (speed < 0.4 ? 0.17 : speed < 2.2 ? 0.12 : 0.08);
+  p.breath = clamp(breath);
+  if (!p.breath) p.winded = true;
+  else if (p.breath > 0.33) p.winded = false;
+}
+function hurdle(p) {
+  for (const d of [0.45, 0.65, 0.85]) {
+    const x = p.x - sin4(p.yaw) * d, z = p.z - cos3(p.yaw) * d;
+    let top = 0;
+    for (const b of local(x, z)) if (b.t > p.y + 0.3 && b.b < p.y + 1.2 && overlaps(b, x, z, 0.06)) top = max4(top, b.t - p.y);
+    if (top) return top <= 1.25 && !obstructed(x, p.y + top, z, 1.79, 0.16) ? top : 0;
+  }
+  return 0;
 }
 function locomotion(p, u, dt) {
   const x = u.x, z = u.z, l = max4(1, hypot2(x, z)), lean = clamp(u.lean || 0, -1, 1);
   crouch(p, u.c ? 1 : 0, dt);
-  const run = u.run && z > 0.1 && !lean && !u.fire && !u.aim && !u.c && !p.reload && !p.toss && !p.ready;
-  p.run = approach(p.run, run ? 1 : 0, run ? 7.5 : 12, dt);
-  p.aim = approach(p.aim, u.aim && !p.reload && !p.toss && !run && !p.ready ? 1 : 0, 17, dt);
+  const run = u.run && z > 0.1 && !lean && !u.fire && !u.aim && !u.c && !p.reload && !p.toss && !p.ready && !p.winded;
+  p.run = approach(p.run, run ? 1 : 0, run ? 6 : 9, dt);
+  p.aim = approach(p.aim, u.aim && !p.reload && !p.toss && !run && !p.ready ? 1 : 0, 15, dt);
   p.grace = max4(0, (p.grace || 0) - dt);
   p.buffer = u.jump ? 0.11 : max4(0, (p.buffer || 0) - dt);
-  if (p.buffer && (!p.air || p.grace > 0) && p.c < 0.4 && ceiling(p) - p.y > 1.89) {
-    p.jy = 3.82;
+  if (p.buffer && (!p.air || p.grace > 0) && p.c < 0.4 && !p.land && (p.breath ?? 1) > 0.08 && ceiling(p) - p.y > 1.89) {
+    const top = z >= 0 ? hurdle(p) : 0;
+    if (top) {
+      p.jy = sqrt(2 * GRAVITY * (top + 0.07));
+      p.vault = p.jy / GRAVITY + 0.2;
+      p.ready = max4(p.ready || 0, p.vault);
+    } else p.jy = 2.9;
+    p.breath = max4(0, (p.breath ?? 1) - (top ? 0.12 : 0.08));
     p.air = true;
     p.buffer = p.grace = 0;
   }
-  const v = (4.35 + 2.25 * p.run) * (p.w === 6 ? 0.79 : p.w === 5 ? 1.06 : 1) * (1 - 0.48 * p.c) * (1 - 0.39 * p.aim) * (1 - 0.4 * abs3(p.lean || 0)) * (1 - 0.18 * (p.land || 0) * (p.impact || 0)) / l;
-  const dx = x * 0.85, dz = z < 0 ? z * 0.72 : z;
+  const v = (3.8 + 2.2 * p.run * min4(1, 0.6 + (p.breath ?? 1) * 2)) * (p.w === 6 ? 0.82 : p.w === 5 ? 1.04 : 1) * (1 - 0.55 * p.c) * (1 - 0.5 * p.aim) * (1 - 0.4 * abs3(p.lean || 0)) * (p.winded ? 0.88 : 1) / l;
+  const dx = x * 0.8, dz = z < 0 ? z * 0.64 : z;
   drive(p, (cos3(p.yaw) * dx - sin4(p.yaw) * dz) * v, (-sin4(p.yaw) * dx - cos3(p.yaw) * dz) * v, dt);
   incline(p, lean, dt);
 }
@@ -1422,7 +1500,7 @@ var spread = [0.017, 9e-3, 0.038, 0.018, 0.014, 0.019, 0.027, 8e-3];
 var automatic = (w) => w === 0 || w === 4 || w === 5 || w === 6;
 
 // zdroj/game/sim.js
-var { cos: cos4, sin: sin5, atan2, hypot: hypot4, PI: PI3, min: min6, max: max6, abs: abs4, random: random2 } = Math;
+var { cos: cos4, sin: sin5, atan2, hypot: hypot4, PI: PI3, min: min6, max: max6, abs: abs4, random: random2, round: round2 } = Math;
 var planned = 0;
 var bots = ["Lewis", "Varga", "Miller", "Keller", "Novák", "Wolf", "Morgan", "Otto", "Davis", "Richter", "Taylor", "Weber", "Clark", "Brandt", "Baker", "Adler", "Evans", "Lang", "Mason", "Fischer", "Bell", "Seidel", "Grant", "Braun", "Hayes", "Vogel", "Walker", "Busch", "Wilson", "Koch"];
 var timeLimit = [360, 360, 125, 125, 600, 150, 480];
@@ -1468,7 +1546,7 @@ function spawn(p, g) {
   arise(p, x, z, g.mode === 6 ? atan2(x, z) : p.team ? PI3 : 0);
 }
 function arise(p, x, z, yaw) {
-  Object.assign(p, { x, z, y: ground(x, z), yaw, vx: 0, vz: 0, air: false, land: 0, impact: 0, grade: 0, ride: 0, sway: 0, grace: 0, buffer: 0, lean: 0, leanV: 0, ready: 0, inventory: {}, pitch: 0, c: 0, jy: 0, hp: 100, protected: 2.5, dead: 0, hit: 0, hitdir: 0, last: -10, hurt: -10, slot: 0, w: p.gun, ammo: [mag[p.gun], 7], supply: [reserve[p.gun], 49], reload: 0, cool: 0, gren: 1, toss: 0, step: 0, motion: 0, run: 0, aim: 0, target: -1, think: random2() * 0.2, hideUntil: 0, shelter: null, next: 0, path: [], lane: [1, 0, 1, 2, 2][(p.id >> 1) % 5], raided: false, advance: false, delay: 0.5, positioned: false, silent: 0, clock: 0, nextShot: 0, stuck: 0, burst: 0, wait: 0, side: 1, input: null });
+  Object.assign(p, { x, z, y: ground(x, z), yaw, vx: 0, vz: 0, air: false, land: 0, impact: 0, grade: 0, ride: 0, sway: 0, grace: 0, buffer: 0, lean: 0, leanV: 0, ready: 0, breath: 1, winded: false, vault: 0, fell: 0, inventory: {}, pitch: 0, c: 0, jy: 0, hp: 100, protected: 2.5, dead: 0, hit: 0, hitdir: 0, last: -10, hurt: -10, slot: 0, w: p.gun, ammo: [mag[p.gun], 7], supply: [reserve[p.gun], 49], reload: 0, cool: 0, gren: 1, toss: 0, step: 0, motion: 0, run: 0, aim: 0, target: -1, think: random2() * 0.2, hideUntil: 0, shelter: null, next: 0, path: [], lane: [1, 0, 1, 2, 2][(p.id >> 1) % 5], raided: false, advance: false, delay: 0.5, positioned: false, silent: 0, clock: 0, nextShot: 0, stuck: 0, burst: 0, wait: 0, side: 1, input: null });
 }
 function event(g, type, ...detail) {
   g.events.push([++g.serial, g.t, type, ...detail]);
@@ -1488,12 +1566,17 @@ function damage(g, p, q, n, head, w) {
     q.d++;
     q.motion = 0;
     q.jy = 0;
-    q.killer = p.name;
+    q.killer = p !== q ? p.name : w === 9 ? "pád z výšky" : "vlastní granát";
     if (p !== q) {
       p.k++;
       if (!g.mode) g.score[p.team]++;
     }
   }
+}
+function fallen(g, p) {
+  const v = p.fell;
+  p.fell = 0;
+  if (v > 7 && p.hp && !g.ghost) damage(g, p, p, min6(200, round2((v - 7) * 20)), false, 9);
 }
 function reload(p) {
   if (!p.ready && !p.reload && p.supply[p.slot] > 0 && p.ammo[p.slot] < mag[p.w] && p.toss <= 0) p.reload = load[p.w];
@@ -1586,7 +1669,7 @@ function shoot(g, p, spread2 = -1) {
   p.nextShot = now + p.cool;
   p.nextShotW = w;
   p.ammo[p.slot]--;
-  const noise = spread2 >= 0 ? spread2 : (spread[w] * (1 - p.aim * (w === 6 ? 0.64 : 0.91)) + p.motion * (w === 6 ? 0.026 : 8e-3) + (p.air ? 0.028 : 0)) * (1 - p.c * (w === 6 ? 0.65 : 0.32));
+  const noise = spread2 >= 0 ? spread2 : (spread[w] * (1 - p.aim * (w === 6 ? 0.64 : 0.91)) + p.motion * (w === 6 ? 0.026 : 8e-3) + (p.air ? 0.028 : 0) + 9e-3 * (1 - (p.breath ?? 1))) * (1 - p.c * (w === 6 ? 0.65 : 0.32));
   const a = p.remote ? scattered(p.seq, 1) : random2(), b = p.remote ? scattered(p.seq, 2) : random2();
   const yaw = p.yaw + noise * (a * 2 - 1), pitch = p.pitch + noise * (b * 2 - 1);
   const dx = -sin5(yaw) * cos4(pitch), dy = sin5(pitch), dz = -cos4(yaw) * cos4(pitch), origin = sight(p), { x, y, z } = origin;
@@ -1668,6 +1751,7 @@ function command(g, p, u) {
   p.positioned = true;
   p.input = u;
   control(g, p, u, STEP);
+  if (p.fell) fallen(g, p);
   if (!p.ammo[p.slot] && !p.reload && !p.cool) reload(p);
 }
 function setDifficulty(g, n) {
@@ -1721,8 +1805,8 @@ function brain(g, p, dt) {
     if (l < 6.5 && b.t < 1.5 + g.diff * 0.06 && abs4(b.y - p.y) < 3) {
       crouch(p, 0, dt);
       p.motion = 1;
-      p.wantX = dx / (l || 1) * 5.9 + p.side * 0.9;
-      p.wantZ = dz / (l || 1) * 5.9;
+      p.wantX = dx / (l || 1) * 5.7 + p.side * 0.9;
+      p.wantZ = dz / (l || 1) * 5.7;
       p.next = 0;
       return;
     }
@@ -1850,7 +1934,7 @@ function brain(g, p, dt) {
         }
       } else p.yaw += clamp(turn2, -dt * 5.7, dt * 5.7);
       p.pitch *= Math.exp(-dt * 8);
-      const speed = min6(6.1, (dash ? 5.95 : p.path.length > 15 ? 5.4 : 3.85) * skill.pace) * (dash && q ? 0.84 : 1 - 0.47 * min6(1, abs4(turn2) / 1.7));
+      const speed = min6(p.winded ? 3.4 : 5.9, (dash ? 5.8 : p.path.length > 15 ? 5.3 : 3.6) * skill.pace) * (dash && q ? 0.84 : 1 - 0.47 * min6(1, abs4(turn2) / 1.7));
       p.wantX = dx * speed / l;
       p.wantZ = dz * speed / l;
     } else if (p.next > 0.24) p.next = 0.24;
@@ -1860,7 +1944,7 @@ function steer(g, p, dt) {
   p.wantX = p.wantZ = 0;
   brain(g, p, dt);
   const speed = hypot4(p.wantX, p.wantZ);
-  p.run += (clamp((speed - 4.25) / 1.4) - p.run) * (1 - Math.exp(-dt * 7));
+  p.run += (clamp((speed - 3.8) / 1.5) - p.run) * (1 - Math.exp(-dt * 7));
   drive(p, p.wantX, p.wantZ, dt);
   if (p.lean) incline(p, 0, dt);
   if (speed > 2 && p.motion < 0.16) {
@@ -1968,6 +2052,10 @@ function tick(g, dt) {
       drive(p, 0, 0, dt);
       incline(p, 0, dt);
     }
+    if (p.fell) {
+      fallen(g, p);
+      if (!p.hp) continue;
+    }
     if (!p.ammo[p.slot] && !p.reload && !p.cool) reload(p);
   }
   for (let i = 0; i < g.players.length; i++) {
@@ -2013,13 +2101,13 @@ function tick(g, dt) {
   }
   if (max6(...g.score) >= goalOf(g.mode, g.size) || g.time <= 0 && !isRound(g.mode)) g.winner = g.score[0] > g.score[1] ? 0 : g.score[1] > g.score[0] ? 1 : 2;
 }
-var fields = "name bot gun k d life x z y yaw pitch c hp protected dead hit hitdir last slot w ammo supply reload cool gren toss motion run aim killer jy vx vz air land step lean leanV grade ride sway impact grace buffer ready".split(" ");
+var fields = "name bot gun k d life x z y yaw pitch c hp protected dead hit hitdir last slot w ammo supply reload cool gren toss motion run aim killer jy vx vz air land step lean leanV grade ride sway impact grace buffer ready breath winded vault".split(" ");
 
 // zdroj/game/wire.js
-var PROTO = 1;
+var PROTO = 2;
 var TAU = Math.PI * 2;
-var { round: round2, max: max7, min: min7 } = Math;
-var int = (v, a, b) => max7(a, min7(b, round2(v) || 0));
+var { round: round3, max: max7, min: min7 } = Math;
+var int = (v, a, b) => max7(a, min7(b, round3(v) || 0));
 var Out = class {
   constructor(size = 6144) {
     this.b = new Uint8Array(size);
@@ -2047,7 +2135,7 @@ var Out = class {
     this.i += 4;
   }
   turn(a) {
-    this.v.setUint16(this.i, round2((a % TAU + TAU) % TAU / TAU * 65536) & 65535);
+    this.v.setUint16(this.i, round3((a % TAU + TAU) % TAU / TAU * 65536) & 65535);
     this.i += 2;
   }
   text() {
@@ -2124,7 +2212,7 @@ function packPlayer(o, p) {
   o.turn(p.yaw);
   o.i8(p.pitch * 85);
   o.u8((p.air ? 1 : 0) | (p.slot ? 2 : 0) | (p.aim > 0.5 ? 4 : 0) | (p.protected > 0 ? 8 : 0) | (p.reload > 0 ? 16 : 0) | (p.toss > 0 ? 32 : 0) | (p.run > 0.5 ? 64 : 0) | (p.ready > 0 ? 128 : 0));
-  o.u8(round2(p.c * 15) << 4 | round2((p.lean || 0) * 7) + 7);
+  o.u8(round3(p.c * 15) << 4 | round3((p.lean || 0) * 7) + 7);
   o.u8(p.hp > 0 ? max7(1, p.hp) : 0);
   o.u8(p.life & 255);
   o.u8(p.w & 15 | (p.gun & 15) << 4);
@@ -2152,6 +2240,7 @@ function packFrame({ t, players, acks, kits, bombs, events }) {
     o.u16(p.supply[1]);
     o.u8(p.gren);
     o.u8(p.gun);
+    o.u8((p.breath ?? 1) * 255);
   }
   o.u8(bombs.length);
   for (const b of bombs) {

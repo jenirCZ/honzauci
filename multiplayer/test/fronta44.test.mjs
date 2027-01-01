@@ -4,12 +4,13 @@ import { once } from 'node:events';
 import { io as connect } from 'socket.io-client';
 import { createMultiplayer } from '../server.mjs';
 import { signPayload, verifyPayload } from '../bum.mjs';
+import { PROTO } from '../fronta44/sim.mjs';
 
 const SECRET = 'test-secret-test-secret-test-secret!', wait = ms => new Promise(r => setTimeout(r, ms));
 async function boot(t, options = {}) {
   const srv = createMultiplayer({ origins: ['http://localhost:1'], bumSecret: SECRET, fronta44Options: options }); srv.http.listen(0); await once(srv.http, 'listening');
   const url = `http://localhost:${srv.http.address().port}/fronta44`, socks = []; t.after(() => { socks.forEach(s => s.close()); srv.close(); });
-  const join = async (u, n, { kind = 'f44tok', v = 1, secret = SECRET, e = 60 } = {}) => {
+  const join = async (u, n, { kind = 'f44tok', v = PROTO, secret = SECRET, e = 60 } = {}) => {
     const s = connect(url, { transports: ['websocket'], forceNew: true, reconnection: false, extraHeaders: { Origin: 'http://localhost:1' }, auth: { v, token: signPayload(secret, kind, { u, n, e: Math.floor(Date.now() / 1000) + e }) } });
     socks.push(s); s.log = []; s.frames = []; s.on('m', m => s.log.push(m)); s.on('f', f => s.frames.push(f));
     await new Promise((ok, no) => { s.once('connect', ok); s.once('connect_error', no); });
@@ -25,7 +26,7 @@ test('fronta44: bez platného tokenu se nikdo nepřipojí', async t => {
   await assert.rejects(join('h_a', 'Anna', { kind: 'frtok' }), /auth/);
   await assert.rejects(join('h_a', 'Anna', { secret: 'jine-tajemstvi-jine-tajemstvi-123456' }), /auth/);
   await assert.rejects(join('h_a', 'Anna', { e: -5 }), /auth/);
-  await assert.rejects(join('h_a', 'Anna', { v: 99 }), /version/);
+  await assert.rejects(join('h_a', 'Anna', { v: PROTO - 1 }), /version/);
 });
 test('fronta44: místnost, rozdělení týmů, start jen od zakladatele, výpadek a návrat na stejné místo', async t => {
   const { join } = await boot(t), a = await join('h_a', 'Anna');
