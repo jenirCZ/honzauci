@@ -1796,7 +1796,7 @@ function brain(g, p, dt) {
     }
   } else {
     if (p.ammo[p.slot] <= mag[p.w] * 0.32) reload(p);
-    if (p.next <= 0 && planned < 5) {
+    if (p.next <= 0 && planned < (g.plans || 5)) {
       planned++;
       const dir = p.team ? -1 : 1;
       let x = lanes[p.lane], z = 0;

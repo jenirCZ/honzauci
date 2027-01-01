@@ -133,7 +133,7 @@ Společné hony pro aplikaci Čekaná (devět mysliveckých her, web `HTML-aplik
 Online bitvy až pro 30 hráčů pro `https://honzauci.cz/HTML-aplikace/Fronta44/`. Ostatní jmenné prostory se nemění.
 
 - `fronta44.mjs`: vstup hráčů, kontrola tokenu z PHP (druh `f44tok`, tajemství `BUM_SECRET`), ochrana proti zahlcení, podpis výsledku (`f44res`).
-- `fronta44/svet.mjs`: samostatné vlákno s bitvami. Spustí se s první místností a po dvou minutách bez místnosti skončí, ostatní hry tedy nezdržuje.
+- `fronta44/svet.mjs`: samostatné vlákno s bitvami. Spustí se s první místností a po dvaceti minutách bez místnosti skončí, ostatní hry tedy nezdržuje.
 - `fronta44/sim.mjs`: herní jádro sestavené ze zdrojů hry (skript `sestavit.mjs` u hry), stejné počítá pohyb i v prohlížeči. Neupravovat ručně.
 - Klient posílá povely, server z nich počítá pohyb, střelbu, skóre i boty. Zásah se ověřuje podle toho, co střelec viděl, nejvýš 450 ms zpětně.
 - Posílají se jen změny, 30× za vteřinu, nad 10 hráčů 15×. Když server nestíhá, sám na čas zpomalí rozesílání.

@@ -18,7 +18,8 @@ const clean = m => ({ map: pick(m.map, [0, 1, 2, 3, 4, 5, 6], 0), mode: pick(m.m
 
 function match(r) {
   const S = r.S, g = r.g = S.makeSim(r.mode, r.diff, 'Bot', 0, r.size);
-  for (const p of g.players) { p.bot = true; p.name = S.bots[p.id]; p.gun ??= 0; }
+  // Boti se na začátku rozhodují a hledají cestu postupně, ne všichni v jednom kroku.
+  g.plans = 1; for (const p of g.players) { p.bot = true; p.name = S.bots[p.id]; p.gun ??= 0; p.think = p.id * .035; p.next = p.id * .05; }
   g.past = (q, view) => past(r, q, view);
   r.hist = []; r.sent = new Map(); r.last = []; r.kit = []; r.seen = 0; r.full = true; r.over = 0; r.shown = [0, 0]; r.ticks = 0; r.began = Date.now(); r.epoch++;
   for (const h of r.humans.values()) { if (h.sid || h.gone) seat(r, h, h.slot); }
@@ -57,13 +58,18 @@ function past(r, q, view) {
   return q;
 }
 const connected = r => [...r.humans.values()].filter(h => h.sid).length;
-const info = (r, h) => ({ t: 'room', code: r.code, map: r.map, mode: r.mode, size: r.size, diff: r.diff, started: r.started, epoch: r.epoch, slot: h.slot, leader: r.leader === h.uid, rate: rate(r) });
+const info = (r, h) => ({ t: 'room', code: r.code, map: r.map, mode: r.mode, size: r.size, diff: r.diff, started: r.started, epoch: r.epoch, slot: h.slot, leader: r.leader === h.uid, rate: rate(r), every: pace(r) });
 // S přibývajícími hráči se posílá řidčeji, aby zdarma běžící server stíhal celou třídu.
 // Když server přesto nestíhá, přidá se ještě stupeň úspory (strain 0–2) a po zklidnění se zase ubere.
 let strain = 0;
 const rate = r => { const n = connected(r); return (n > 20 ? 4 : n > 8 ? 3 : 2) + strain * 2; };
 const pace = r => (connected(r) > 10 ? 2 : 1) + strain;
-function crowd(r) { all(r, { t: 'crowd', n: connected(r), rate: rate(r), every: pace(r) }); }
+// Zprávy o příchodech a odchodech se sdružují. Když přijde celá třída naráz, nedostane každý desítky zpráv.
+function crowd(r, name) { r.news = true; if (name) (r.came ??= []).push(name); if (performance.now() - (r.told ?? -999) > 600) tellCrowd(r); }
+function tellCrowd(r) {
+  r.news = false; r.told = performance.now(); all(r, { t: 'crowd', n: connected(r), rate: rate(r), every: pace(r) });
+  const c = r.came; r.came = null; if (c) all(r, { t: 'say', m: c.length === 1 ? c[0] + ' se připojil ke hře.' : c.length < 5 ? 'Připojili se: ' + c.join(', ') + '.' : `Připojilo se ${c.length} hráčů.` });
+}
 function lead(r) {
   if ([...r.humans.values()].some(h => h.uid === r.leader && (h.sid || Date.now() - h.gone < 15_000))) return;
   const h = [...r.humans.values()].find(o => o.sid); if (!h) return;
@@ -78,9 +84,7 @@ function enter(r, sid, user) {
   h.sid = sid; h.name = user.nick; h.gone = 0;
   if (!seat(r, h, h.slot)) { r.humans.delete(user.id); return to(sid, { t: 'no', why: 'Místnost je plná.' }); }
   people.set(sid, { r, h }); post('join', sid, r.code); lead(r);
-  r.sent.clear(); r.empty = 0;
-  to(sid, info(r, h)); if (fresh) all(r, { t: 'say', m: h.name + ' se připojil ke hře.' });
-  crowd(r);
+  r.empty = 0; to(sid, info(r, h)); crowd(r, fresh && h.name);
 }
 function exit(sid, hard) {
   const q = people.get(sid); if (!q) return; const { r, h } = q; people.delete(sid);
@@ -108,7 +112,7 @@ const acts = {
     enter(r, sid, user);
   },
   // Prohlížeč dočetl mapu: pošle se úplný stav a hráč začne na startu.
-  sync(sid, m, user, r) { const h = r.humans.get(user.id), p = r.g?.players[h?.slot]; if (!p) return; r.sent.clear(); r.full = true; h.at = performance.now(); if (!h.ready) { h.ready = true; if (!r.S.isRound(r.mode) || !r.started) r.S.spawn(p, r.g); } },
+  sync(sid, m, user, r) { const h = r.humans.get(user.id), p = r.g?.players[h?.slot]; if (!p) return; r.full = true; h.at = performance.now(); to(sid, { t: 'st', ...whole(r), time: +r.g.time.toFixed(2), at: Math.round(r.g.t * 1000), p: r.g.players.map(row) }); if (!h.ready) { h.ready = true; if (!r.S.isRound(r.mode) || !r.started) r.S.spawn(p, r.g); } },
   leave(sid) { exit(sid, true); },
   start(sid, m, user, r) { if (r.leader === user.id && !r.started) { r.started = true; r.began = Date.now(); r.full = true; r.sent.clear(); } },
   level(sid, m, user, r) { if (r.leader === user.id) { r.diff = pick(m.n, [0, 1, 2, 3, 4], r.diff); r.S.setDifficulty(r.g, r.diff); } },
@@ -137,18 +141,22 @@ function commands(sid, s) {
 }
 
 // Pomalu se měnící stav: skóre, čas, vlajky, jména. Posílá se jen to, co se změnilo.
-function slow(r) {
-  const g = r.g, st = {
+const row = p => [p.id, p.name, +p.bot, p.k, p.d];
+function whole(r) {
+  const g = r.g; return {
     score: g.score.map(v => Math.floor(v * 10) / 10), round: g.round, end: g.end > 0 ? 1 : 0, roundwin: g.roundwin, winner: g.winner, reason: g.reason, station: g.station, operator: g.operator,
     progress: g.progress.map(v => Math.round(v * 40) / 40), diff: g.diff, playing: r.started,
     flags: g.flags.map(f => [f.team, Math.round(f.value * 20) / 20]),
     colors: g.colors?.map(f => (f.carrier === -1 ? { ...f, x: +f.x.toFixed(2), z: +f.z.toFixed(2), back: Math.ceil(f.back || 0) } : { carrier: f.carrier })),
     charge: g.charge && (g.charge.carrier === -1 ? { ...g.charge } : { carrier: g.charge.carrier }),
-  }, m = {};
+  };
+}
+function slow(r) {
+  const g = r.g, st = whole(r), m = {};
   for (const k in st) { const s = JSON.stringify(st[k]); if (s !== undefined && r.sent.get(k) !== s) { r.sent.set(k, s); m[k] = st[k]; } }
   const due = r.clock ? r.clock[0] - (g.t - r.clock[1]) : -99;
   if (!r.sent.has('time') || Math.abs(due - g.time) > .3) { r.sent.set('time', 1); r.clock = [g.time, g.t]; m.time = +g.time.toFixed(2); m.at = Math.round(g.t * 1000); }
-  const rows = []; for (const p of g.players) { const row = [p.id, p.name, +p.bot, p.k, p.d], s = JSON.stringify(row); if (r.sent.get(p.id) !== s) { r.sent.set(p.id, s); rows.push(row); } }
+  const rows = []; for (const p of g.players) { const q = row(p), s = JSON.stringify(q); if (r.sent.get(p.id) !== s) { r.sent.set(p.id, s); rows.push(q); } }
   if (rows.length) m.p = rows;
   for (const k in m) { all(r, { t: 'st', ...m }); break; }
 }
@@ -181,12 +189,21 @@ function step(r) {
   }
   if (r.over && Date.now() - r.over > againMs && connected(r)) { r.over = Date.now(); again(r, r).catch(fail); }
 }
+// Čerstvě spuštěný kód je několikanásobně pomalejší. V čekárně se proto po troškách odehraje cvičná bitva botů,
+// aby se skutečná na slabém procesoru nezasekla hned v první vteřině.
+const warmed = new Set();
+function warm(r) {
+  if (warmed.has(r.S) || (r.beat = (r.beat ?? 0) + 1) % 4) return;
+  if (!r.drill) { r.drill = r.S.makeSim(0, r.diff, 'Bot', 0, 15); for (const p of r.drill.players) { p.bot = true; p.think = p.id * .035; } r.drill.plans = 1; }
+  r.S.tick(r.drill, TICK); if (r.beat > 1000) { warmed.add(r.S); r.drill = null; }
+}
 function fail(e) { console.error('fronta44', e); }
 let before = performance.now(), quiet = Date.now(), due = before, late = 0, since = before, calm = 0, patience = 15;
 // Podíl času, o který se krok opozdil. Na omezeném procesoru rychle roste.
 function load(now) {
   if (now - since < 2000) return;
   const share = late / (now - since), old = strain; late = 0; since = now;
+  if (![...rooms.values()].some(r => r.started && connected(r))) return; // mezi bitvami si stupeň úspory pamatuje
   if (share > .22 && strain < 2) { strain++; if (calm < 0) patience = Math.min(240, patience * 2); calm = 0; }
   else if (share < .06 && strain) { if (++calm * 2 >= patience) { strain--; calm = -15; } }
   else calm = calm < 0 ? calm + 1 : 0;
@@ -199,12 +216,14 @@ function loop() {
     if (r.busy || !r.g) continue;
     try {
       if (r.empty && Date.now() - r.empty > graceMs || !r.started && Date.now() - r.born > lobbyMs) { close(r, 'Místnost byla uzavřena.'); continue; }
+      if (r.news && now - r.told > 600) tellCrowd(r);
       if (!connected(r)) continue;
+      if (r.started) r.drill = null; else warm(r);
       live = true; r.owed += dt; let n = 0; while (r.owed >= TICK - .006 && n++ < 4) { r.owed -= TICK; step(r); } if (r.owed > .2) r.owed = 0;
     } catch (e) { fail(e); close(r, 'Bitvu přerušila chyba na serveru.'); }
   }
   flush();
-  if (rooms.size) quiet = Date.now(); else if (Date.now() - quiet > 120_000) { quiet = Date.now(); parentPort.postMessage([['idle']]); }
+  if (rooms.size) quiet = Date.now(); else if (Date.now() - quiet > 20 * 60_000) { quiet = Date.now(); parentPort.postMessage([['idle']]); }
   due = live ? Math.max(due + TICK * 1000, performance.now() + 2) : performance.now() + 100; setTimeout(loop, due - performance.now());
 }
 loop();
