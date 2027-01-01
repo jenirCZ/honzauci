@@ -4,7 +4,7 @@
 import { HRY, PORADI } from './hry.js';
 import { hash } from './rng.js';
 
-export const MAX_LIDI = 30, ODPOCET = 4000, PRYC_MS = 25000, VERZE = 3;
+export const MAX_LIDI = 30, ODPOCET = 4000, PRYC_MS = 25000, VERZE = 4;
 const MISTA = [5, 3, 2];
 export class Hon {
   constructor(pin, { verejny = false, solo = false } = {}) {
