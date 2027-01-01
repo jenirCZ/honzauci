@@ -1490,9 +1490,9 @@ function crouch(p, amount, dt, lie = 0) {
   if (p.c < 5e-4) p.c = 0;
 }
 var STAIR = 0.42;
-var RUN = 4.9;
-var FRICTION = 6.2;
-var PUSH = 10;
+var RUN = 4.7;
+var FRICTION = 5.6;
+var PUSH = 7.6;
 var FIRM = 2.6;
 var GRAVITY = 20;
 var CLIMB = 3.6;
@@ -1613,7 +1613,7 @@ function locomotion(p, u, dt) {
   crouch(p, u.c ? 1 : 0, dt, u.lie ? 1 : 0);
   const busy = p.reload || p.toss || p.ready || p.bash;
   const run = u.run && z > 0.1 && !lean && !u.fire && !u.aim && !u.c && !u.lie && !busy;
-  p.run = approach(p.run, run ? 1 : 0, run ? 9 : 12, dt);
+  p.run = approach(p.run, run ? 1 : 0, run ? 5 : 9, dt);
   p.aim = approach(p.aim, u.aim && !busy && !run && !(p.lie > 0.05 && p.lie < 0.95) ? 1 : 0, sighting[p.w] ?? 13, dt);
   let breath = p.breath ?? 1;
   const held = p.w === 2 && u.aim && u.run && !p.winded;
@@ -1634,7 +1634,7 @@ function locomotion(p, u, dt) {
     p.land = 0;
     p.buffer = p.grace = 0;
   }
-  const v = RUN * (1 + 0.38 * p.run) * (pace[p.w] ?? 1) * (1 - 0.37 * p.c) * (1 - 0.72 * (p.lie || 0)) * (1 - (p.w === 6 || p.w === 2 ? 0.58 : 0.42) * p.aim) * (1 - 0.3 * abs3(p.lean || 0)) / l;
+  const v = RUN * (1 + 0.34 * p.run) * (pace[p.w] ?? 1) * (1 - 0.37 * p.c) * (1 - 0.72 * (p.lie || 0)) * (1 - (p.w === 6 || p.w === 2 ? 0.58 : 0.42) * p.aim) * (1 - 0.3 * abs3(p.lean || 0)) / l;
   const dx = x * 0.85, dz = z < 0 ? z * 0.74 : z;
   drive(p, (cos3(p.yaw) * dx - sin4(p.yaw) * dz) * v, (-sin4(p.yaw) * dx - cos3(p.yaw) * dz) * v, dt);
   incline(p, lean, dt);
@@ -2010,7 +2010,7 @@ function spawn(p, g) {
   arise(p, x, z, g.mode === 6 ? atan22(x, z) : p.team ? PI4 : 0);
 }
 function arise(p, x, z, yaw) {
-  Object.assign(p, { x, z, y: ground(x, z), yaw, vx: 0, vz: 0, air: false, land: 0, impact: 0, grade: 0, ride: 0, sway: 0, grace: 0, buffer: 0, lean: 0, leanV: 0, ready: 0, breath: 1, winded: false, vault: 0, fell: 0, inventory: {}, pitch: 0, c: 0, jy: 0, hp: 100, protected: 2.5, dead: 0, hit: 0, hitdir: 0, last: -10, hurt: -10, slot: 0, w: p.gun, ammo: [mag[p.gun], 7], supply: [reserve[p.gun], 49], reload: 0, cool: 0, gren: 2, smoke: 1, lie: 0, bash: 0, mount: 0, heat: 0, side: 3, fresh: 6, job: null, low: 0, toss: 0, step: 0, motion: 0, run: 0, aim: 0, target: -1, think: random3() * 0.2, shelter: null, search: 0, press: 0, spot: null, goal: null, next: 0, path: [], lane: [1, 0, 1, 2, 2][(p.id >> 1) % 5], raided: false, advance: false, delay: 0.5, positioned: false, silent: 0, clock: 0, nextShot: 0, stuck: 0, burst: 0, wait: 0, weave: 1, input: null });
+  Object.assign(p, { x, z, y: ground(x, z), yaw, vx: 0, vz: 0, goX: 0, goZ: 0, air: false, land: 0, impact: 0, grade: 0, ride: 0, sway: 0, grace: 0, buffer: 0, lean: 0, leanV: 0, ready: 0, breath: 1, winded: false, vault: 0, fell: 0, inventory: {}, pitch: 0, c: 0, jy: 0, hp: 100, protected: 2.5, dead: 0, hit: 0, hitdir: 0, last: -10, hurt: -10, slot: 0, w: p.gun, ammo: [mag[p.gun], 7], supply: [reserve[p.gun], 49], reload: 0, cool: 0, gren: 2, smoke: 1, lie: 0, bash: 0, mount: 0, heat: 0, side: 3, fresh: 6, job: null, low: 0, toss: 0, step: 0, motion: 0, run: 0, aim: 0, target: -1, think: random3() * 0.2, shelter: null, search: 0, press: 0, spot: null, goal: null, next: 0, path: [], lane: [1, 0, 1, 2, 2][(p.id >> 1) % 5], raided: false, advance: false, delay: 0.5, positioned: false, silent: 0, clock: 0, nextShot: 0, stuck: 0, burst: 0, wait: 0, weave: 1, input: null });
 }
 function event(g, type, ...detail) {
   g.events.push([++g.serial, g.t, type, ...detail]);
@@ -2445,14 +2445,14 @@ function shelter(g, p, q, skill, scanning, dt) {
   if (!n) return 0;
   const home2 = hypot5(n.x - p.x, n.z - p.z), face = (k = 9) => {
     if (threat) {
-      p.yaw += angle(faces(p, threat) - p.yaw) * min6(1, dt * k);
+      p.yaw += clamp(angle(faces(p, threat) - p.yaw) * min6(1, dt * k), -dt * 8, dt * 8);
       p.pitch += (atan22((q ? target(q).y : (threat.y || 0) + 1.1) - eye(p), max6(2, dist(p, threat))) - p.pitch) * min6(1, dt * 8);
     }
   };
   const slide = (x, z, pace2) => {
     const dx = x - p.x, dz = z - p.z, l = hypot5(dx, dz);
     if (l > 0.12) {
-      const v = min6(pace2, l / dt) / l;
+      const v = min6(pace2, Math.sqrt(26 * max6(0, l - 0.08)), l / dt) / l;
       p.wantX = dx * v;
       p.wantZ = dz * v;
       p.motion = 0.6;
@@ -2598,9 +2598,17 @@ function work(g, p, q, dt) {
       j.until = g.t + 16 + random3() * 16;
       return true;
     }
-    if (l2 < 4) {
-      walkTo(p, n2.px, n2.pz, 3.6, dt);
-      return true;
+    if (l2 < 4 && l2 > 0) {
+      const ux = (n2.px - p.x) / l2, uz = (n2.pz - p.z) / l2;
+      if ([-0.3, 0, 0.3].every((s) => trace(p.x - uz * s, p.y + 0.6, p.z + ux * s, ux, 0, uz, l2, false) >= l2 - 0.05)) {
+        walkTo(p, n2.px, n2.pz, 3.6, dt);
+        return true;
+      }
+    }
+    j.stuck += dt;
+    if (j.stuck > 14) {
+      p.job = null;
+      p.idle = g.t + 20;
     }
     return false;
   }
@@ -2744,7 +2752,7 @@ function brain(g, p, dt) {
   const low = !fixed && q && p.low && dist(p, q) > 15 && !p.reload ? p.low : 0;
   if (!p.shelter) crouch(p, p.mount ? clamp((p.y + 1.44 - nests[p.mount - 1].y) / 0.55) : low || p.job?.there && (p.reload || p.wait > 0.3) ? 1 : 0, dt, low === 2 ? 1 : 0);
   if (q && !dash) {
-    p.yaw += angle(faces(p, q) - p.yaw) * min6(1, dt * skill.turn);
+    p.yaw += clamp(angle(faces(p, q) - p.yaw) * min6(1, dt * skill.turn), -dt * 8, dt * 8);
     const l = dist(p, q), dy = target(q).y - eye(p);
     if (p.mount) {
       const n = nests[p.mount - 1];
@@ -2836,7 +2844,7 @@ function brain(g, p, dt) {
           }
         }
       } else if (wary) p.yaw += clamp(angle(faces(p, p.spot) - p.yaw), -dt * 6.5, dt * 6.5);
-      else p.yaw += clamp(turn2, -dt * 5.7, dt * 5.7);
+      else p.yaw += clamp(turn2 * min6(1, dt * 16), -dt * 5.7, dt * 5.7);
       p.pitch *= Math.exp(-dt * 8);
       const speed = min6(6.3, (dash ? 6.2 : p.path.length > 12 ? 5.9 : 4.4) * skill.pace) * (dash && q ? 0.84 : wary ? 0.72 : 1 - 0.47 * min6(1, abs5(turn2) / 1.7));
       p.wantX = dx * speed / l;
@@ -2848,6 +2856,9 @@ function steer(g, p, dt) {
   p.wantX = p.wantZ = 0;
   p.press = max6(0, (p.press || 0) - dt * 0.75);
   brain(g, p, dt);
+  const ax = p.wantX - (p.goX || 0), az = p.wantZ - (p.goZ || 0), a = hypot5(ax, az), room = (p.wantX * (p.goX || 0) + p.wantZ * (p.goZ || 0) < 0 ? 26 : 20) * dt, part = a > room ? room / a : 1;
+  p.goX = p.wantX = (p.goX || 0) + ax * part;
+  p.goZ = p.wantZ = (p.goZ || 0) + az * part;
   const speed = hypot5(p.wantX, p.wantZ);
   p.run += (clamp((speed - 4.8) / 1) - p.run) * (1 - Math.exp(-dt * 7));
   if (p.mount) {
@@ -3026,7 +3037,7 @@ function tick(g, dt) {
 var fields = "name bot gun k d life x z y yaw pitch c hp protected dead hit hitdir last slot w ammo supply reload cool gren toss motion run aim killer jy vx vz air land step lean leanV grade ride sway impact grace buffer ready breath winded vault lie bash mount heat smoke side loadout".split(" ");
 
 // zdroj/game/wire.js
-var PROTO = 3;
+var PROTO = 4;
 var TAU = Math.PI * 2;
 var { round: round4, max: max7, min: min7 } = Math;
 var int = (v, a, b) => max7(a, min7(b, round4(v) || 0));

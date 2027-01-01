@@ -4,7 +4,7 @@
 import { Worker } from 'node:worker_threads';
 import { verifyPayload, signPayload } from './bum.mjs';
 
-const PROTOCOL = 3; // zvýšit při každé změně pohybu nebo formátu zpráv, zároveň s PROTO ve wire.js
+const PROTOCOL = 4; // zvýšit při každé změně pohybu nebo formátu zpráv, zároveň s PROTO ve wire.js
 export function attachFronta44(io, { secret = '', options = {} } = {}) {
   const nsp = io.of('/fronta44'), stats = { out: 0, in: 0 };
   let worker = null, queue = [], waiting = false, closed = false, asked = [];

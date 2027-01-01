@@ -64,7 +64,7 @@ const info = (r, h) => ({ t: 'room', code: r.code, map: r.map, mode: r.mode, siz
 // S přibývajícími hráči se posílá řidčeji, aby zdarma běžící server stíhal celou třídu.
 // Když server přesto nestíhá, přidá se ještě stupeň úspory (strain 0–2) a po zklidnění se zase ubere.
 let strain = 0;
-const rate = r => { const n = connected(r); return (n > 20 ? 4 : n > 8 ? 3 : 2) + strain * 2; };
+const rate = r => { const n = connected(r); return (n > 20 ? 6 : n > 8 ? 3 : 2) + strain * 2; };
 const pace = r => (connected(r) > 10 ? 2 : 1) + strain;
 // Zprávy o příchodech a odchodech se sdružují. Když přijde celá třída naráz, nedostane každý desítky zpráv.
 function crowd(r, name) { r.news = true; if (name) (r.came ??= []).push(name); if (performance.now() - (r.told ?? -999) > 600) tellCrowd(r); }
