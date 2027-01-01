@@ -16,6 +16,7 @@ import { attachFyziq } from './fyziq.mjs';
 import { attachHrad } from './hrad.mjs';
 import { attachKabinet } from './kabinet.mjs';
 import { attachCekana } from './cekana.mjs';
+import { attachFronta44 } from './fronta44.mjs';
 
 const STEP_MS = 1000 / 60;
 const SNAPSHOT_STEP = 3;
@@ -23,7 +24,7 @@ const IDLE_SNAPSHOT_STEP = 30;
 const REJOIN_MS = 30_000;
 const HERE = fileURLToPath(new URL('./webzdarma/', import.meta.url));
 
-export function createMultiplayer({ origins = [], local = false, bumSecret = process.env.BUM_SECRET ?? '' } = {}) {
+export function createMultiplayer({ origins = [], local = false, bumSecret = process.env.BUM_SECRET ?? '', fronta44Options } = {}) {
   const app = express();
   const http = createServer(app);
   const allowed = new Set(origins);
@@ -76,6 +77,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
   const kabinet = attachKabinet(io, { secret: bumSecret });
   // Čekaná: společné hony pro myslivce, jmenný prostor /cekana (stejné tajemství, druh tokenu „cktok“)
   const cekana = attachCekana(io, { secret: bumSecret });
+  // Fronta 44: online bitvy až pro 30 hráčů, jmenný prostor /fronta44 (stejné tajemství, druh tokenu „f44tok“)
+  const fronta44 = attachFronta44(io, { secret: bumSecret, options: fronta44Options });
   const rooms = new Map();
   let tick = 0;
   let previous = performance.now();
@@ -250,8 +253,8 @@ export function createMultiplayer({ origins = [], local = false, bumSecret = pro
     }
   }, STEP_MS);
 
-  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); lode.close(); front.close(); slova.close(); fyziq.close(); hrad.close(); kabinet.close(); cekana.close(); });
-  return { http, io, bum, zima, florbal, sachy, lode, front, slova, fyziq, hrad, kabinet, cekana, close: () => io.close() };
+  http.on('close', () => { clearInterval(timer); bum.close(); zima.close(); florbal.close(); sachy.close(); lode.close(); front.close(); slova.close(); fyziq.close(); hrad.close(); kabinet.close(); cekana.close(); fronta44.close(); });
+  return { http, io, bum, zima, florbal, sachy, lode, front, slova, fyziq, hrad, kabinet, cekana, fronta44, close: () => io.close() };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
