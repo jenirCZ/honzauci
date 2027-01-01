@@ -16,7 +16,7 @@ const flush = () => { if (out.length) { parentPort.postMessage(out); out = []; }
 const to = (sid, m) => post('to', sid, m), all = (r, m) => post('all', r.code, m);
 const core = map => { if (!cores.has(map)) cores.set(map, import(`./sim.mjs?m=${map}`).then(S => { S.selectMap(map); return S; })); return cores.get(map); };
 const pick = (v, list, d) => (list.includes(v) ? v : d);
-const clean = m => ({ map: pick(m.map, [0, 1, 2, 3, 4, 5, 6], 0), mode: pick(m.mode, [0, 1, 2, 3, 4, 5, 6], 0), size: pick(m.size, [5, 10, 15], 15), diff: pick(m.diff, [0, 1, 2, 3, 4], 2) });
+const clean = m => ({ map: pick(m.map, [0, 1, 2, 3, 4, 5, 6, 7, 8], 0), mode: pick(m.mode, [0, 1, 2, 3, 4, 5, 6], 0), size: pick(m.size, [5, 10, 15], 15), diff: pick(m.diff, [0, 1, 2, 3, 4], 2) });
 
 function match(r) {
   const S = r.S, g = r.g = S.makeSim(r.mode, r.diff, 'Bot', 0, r.size);
@@ -35,7 +35,7 @@ function seat(r, h, wanted = -1) {
   r.S.dropItems(g, p);
   h.slot = p.id; h.ack = 0; h.credit = .3; h.at = performance.now(); h.acked = false; h.pace = r.S.pacer();
   const back = h.score && h.score.epoch === r.epoch;
-  Object.assign(p, { bot: !h.sid, name: h.name, remote: !!h.sid, k: back ? h.score.k : 0, d: back ? h.score.d : 0, input: null, silent: 0, seq: 0 });
+  Object.assign(p, { bot: !h.sid, name: h.name, remote: !!h.sid, k: back ? h.score.k : 0, d: back ? h.score.d : 0, input: null, silent: 0, seq: 0, job: null, mount: 0, loadout: p.gun });
   if (!r.started || !r.S.isRound(g.mode) || g.t < 1) r.S.spawn(p, g);
   r.full = true;
   return true;
@@ -44,16 +44,16 @@ function unseat(r, h) {
   const p = r.g?.players[h.slot]; if (!p) return;
   h.score = { epoch: r.epoch, k: p.k, d: p.d };
   r.S.dropItems(r.g, p);
-  Object.assign(p, { bot: true, remote: false, input: null, view: 0, next: 0, target: -1, path: [], think: 0 });
+  Object.assign(p, { bot: true, remote: false, input: null, view: 0, job: null, next: 0, target: -1, path: [], think: 0 });
 }
 function past(r, q, view) {
   const H = r.hist; let b = null;
   for (let i = H.length - 1; i >= 0; i--) {
     const a = H[i];
     if (a.w[q.id] <= view || i === 0) {
-      const o = q.id * 7, A = a.p, B = b?.p; if (A[o + 6] !== q.life) return q;
+      const o = q.id * 8, A = a.p, B = b?.p; if (A[o + 6] !== q.life) return q;
       const k = B && B[o + 6] === q.life ? Math.max(0, Math.min(1, (view - a.w[q.id]) / (b.w[q.id] - a.w[q.id] || 1))) : 0, m = n => (k ? A[o + n] + (B[o + n] - A[o + n]) * k : A[o + n]);
-      return { ...q, x: m(0), y: m(1), z: m(2), yaw: k > .5 ? B[o + 3] : A[o + 3], c: m(4), lean: m(5) };
+      return { ...q, x: m(0), y: m(1), z: m(2), yaw: k > .5 ? B[o + 3] : A[o + 3], c: m(4), lean: m(5), lie: m(7) };
     }
     b = a;
   }
@@ -114,7 +114,7 @@ const acts = {
     enter(r, sid, user);
   },
   // Prohlížeč dočetl mapu: pošle se úplný stav a hráč začne na startu.
-  sync(sid, m, user, r) { const h = r.humans.get(user.id), p = r.g?.players[h?.slot]; if (!p) return; r.full = true; h.at = performance.now(); to(sid, { t: 'st', ...whole(r), time: +r.g.time.toFixed(2), at: Math.round(r.g.t * 1000), p: r.g.players.map(row) }); if (!h.ready) { h.ready = true; if (!r.S.isRound(r.mode) || !r.started) r.S.spawn(p, r.g); } },
+  sync(sid, m, user, r) { const h = r.humans.get(user.id), p = r.g?.players[h?.slot]; if (!p) return; r.full = true; h.at = performance.now(); to(sid, { t: 'st', ...whole(r), time: +r.g.time.toFixed(2), at: Math.round(r.g.t * 1000), p: r.g.players.map(row), drops: r.g.drops.map(o => [o.n, o.w, o.ammo, o.supply, +o.x.toFixed(2), +o.y.toFixed(2), +o.z.toFixed(2), +o.t.toFixed(1)]) }); if (!h.ready) { h.ready = true; if (!r.S.isRound(r.mode) || !r.started) r.S.spawn(p, r.g); } },
   leave(sid) { exit(sid, true); },
   start(sid, m, user, r) { if (r.leader === user.id && !r.started) { r.started = true; r.began = Date.now(); r.full = true; r.sent.clear(); } },
   level(sid, m, user, r) { if (r.leader === user.id) { r.diff = pick(m.n, [0, 1, 2, 3, 4], r.diff); r.S.setDifficulty(r.g, r.diff); } },
@@ -150,6 +150,7 @@ function whole(r) {
     progress: g.progress.map(v => Math.round(v * 40) / 40), diff: g.diff, playing: r.started,
     flags: g.flags.map(f => [f.team, Math.round(f.value * 20) / 20]),
     colors: g.colors?.map(f => (f.carrier === -1 ? { ...f, x: +f.x.toFixed(2), z: +f.z.toFixed(2), back: Math.ceil(f.back || 0) } : { carrier: f.carrier })),
+    smokes: g.smokes.map(s => [+s.x.toFixed(1), +s.y.toFixed(1), +s.z.toFixed(1), +s.t.toFixed(2)]),
     charge: g.charge && (g.charge.carrier === -1 ? { ...g.charge } : { carrier: g.charge.carrier }),
   };
 }
@@ -170,13 +171,13 @@ function frame(r) {
     o.i = 0; S.packPlayer(o, p); const old = r.last[p.id];
     let same = !full && old; if (same) for (let i = 0; i < S.SIZE; i++) if (old[i] !== o.b[i]) { same = false; break; }
     if (!same) { const bytes = o.b.slice(0, S.SIZE); r.last[p.id] = bytes; players.push({ id: p.id, bytes }); }
-    if (p.remote) { const s = `${p.ammo},${p.supply},${p.gren},${p.gun}`; if (full || r.kit[p.id] !== s) { r.kit[p.id] = s; kits.push({ id: p.id, p }); } }
+    if (p.remote) { const s = `${p.ammo},${p.supply},${p.gren},${p.smoke},${p.gun},${p.side},${p.mount}`; if (full || r.kit[p.id] !== s) { r.kit[p.id] = s; kits.push({ id: p.id, p }); } }
   }
   for (const h of r.humans.values()) if (h.sid && h.acked) acks.push({ id: h.slot, n: h.ack }); acks.sort((a, b) => a.id - b.id);
   // Zásahy se soudí podle přesně těch snímků, které hráči dostali, včetně vlastních hodin každého vojáka (pacer).
-  const t = Math.round(g.t * 1000), h = r.hist.length > 17 ? r.hist.shift() : { w: new Float64Array(g.players.length), p: new Float32Array(g.players.length * 7) };
+  const t = Math.round(g.t * 1000), h = r.hist.length > 17 ? r.hist.shift() : { w: new Float64Array(g.players.length), p: new Float32Array(g.players.length * 8) };
   h.w.fill(t); for (const o of r.humans.values()) if (o.sid && o.acked && o.slot >= 0) h.w[o.slot] = o.pace(t, o.ack, Math.min(.3, .05 * pace(r)));
-  for (let i = 0, o = 0; i < g.players.length; i++) { const p = g.players[i], H = h.p; H[o++] = p.x; H[o++] = p.y; H[o++] = p.z; H[o++] = p.yaw; H[o++] = p.c; H[o++] = p.lean || 0; H[o++] = p.life; }
+  for (let i = 0, o = 0; i < g.players.length; i++) { const p = g.players[i], H = h.p; H[o++] = p.x; H[o++] = p.y; H[o++] = p.z; H[o++] = p.yaw; H[o++] = p.c; H[o++] = p.lean || 0; H[o++] = p.life; H[o++] = p.lie || 0; }
   r.hist.push(h);
   const events = g.events.filter(e => e[0] > r.seen); if (events.length) r.seen = events.at(-1)[0];
   r.full = r.due = false;
